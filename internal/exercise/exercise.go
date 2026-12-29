@@ -55,11 +55,11 @@ var (
 	unknownField   = regexp.MustCompile(`(?s)^line \d+: field (.*) not found in type `)
 )
 
-// ParseDay returns the exercises that have no problem, and every problem of the
-// day. A bad date returns no exercise.
-func ParseDay(date string, files []File, checkins []string) ([]Exercise, []Problem) {
-	var exercises []Exercise
-	var problems []Problem
+// ParseDay returns every problem of the day, and the exercises whose id has no
+// problem, so that publish can check them against stored data. Store them only if
+// there is no problem: a field with a problem may be blank. A bad date returns no
+// exercise.
+func ParseDay(date string, files []File, checkins []string) (exercises []Exercise, problems []Problem) {
 	_, dateErr := time.Parse(time.DateOnly, date)
 	if dateErr != nil {
 		problems = append(problems, Problem{"", "date", fmt.Sprintf("%q is not a date in YYYY-MM-DD", date)})
@@ -75,7 +75,7 @@ func ParseDay(date string, files []File, checkins []string) ([]Exercise, []Probl
 			}
 		}
 		problems = append(problems, found...)
-		if dateErr == nil && len(found) == 0 {
+		if dateErr == nil && e.ID != "" && !slices.ContainsFunc(found, func(p Problem) bool { return p.Field == "id" }) {
 			e.Date = date
 			exercises = append(exercises, e)
 		}
@@ -137,6 +137,7 @@ func parseFile(f File, checkins []string) (e Exercise, problems []Problem) {
 	e.Checkin = text("checkin", fm.Checkin, true)
 	if e.Checkin != "" && !slices.Contains(checkins, e.Checkin) {
 		fail("checkin", "%q is not one of %s", e.Checkin, strings.Join(checkins, ", "))
+		e.Checkin = "" // DueAt panics on a malformed one
 	}
 	if n := fm.Minutes; n.ShortTag() == "!!null" {
 		fail("minutes", "required")

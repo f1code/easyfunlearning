@@ -77,7 +77,8 @@ func TestParseDayRejects(t *testing.T) {
 				t.Fatal("the case changes nothing")
 			}
 			got, problems := ParseDay(day, []File{{"verbs.md", content}}, checkins)
-			if len(got) != 0 || len(problems) != 1 || problems[0].File != "verbs.md" ||
+			idUsable := c.field != "id" && c.field != ""
+			if (len(got) == 1) != idUsable || len(problems) != 1 || problems[0].File != "verbs.md" ||
 				problems[0].Field != c.field || problems[0].Message == "" {
 				t.Errorf("want one problem on field %q, got %+v, exercises %v", c.field, problems, got)
 			}
@@ -112,6 +113,7 @@ func TestParseDayReportsEveryProblem(t *testing.T) {
 		{"verbs.md", valid},
 		{"bad.md", bad},
 		{"verbs.md", valid},
+		{"other.md", named("misnamed")},
 		{"nouns.md", named("nouns")},
 	}, checkins)
 
@@ -122,10 +124,13 @@ func TestParseDayReportsEveryProblem(t *testing.T) {
 	for _, p := range problems {
 		where = append(where, p.File+" "+p.Field)
 	}
-	if !slices.Equal(ids, []string{"verbs", "nouns"}) {
+	if !slices.Equal(ids, []string{"verbs", "bad", "nouns"}) {
 		t.Errorf("exercises: %v", ids)
 	}
-	if !slices.Equal(where, []string{"bad.md checkin", "bad.md minutes", "verbs.md id"}) {
+	if len(got) > 1 && (got[1].Date != day || got[1].Checkin != "") {
+		t.Errorf("exercise with a problem: %+v", got[1])
+	}
+	if !slices.Equal(where, []string{"bad.md checkin", "bad.md minutes", "verbs.md id", "other.md id"}) {
 		t.Errorf("problems: %+v", problems)
 	}
 }

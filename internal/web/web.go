@@ -22,6 +22,7 @@ func New(cfg settings.Settings, st *store.Store, now func() time.Time) http.Hand
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "easyfunlearning\n")
 	})
+	authoringRoutes(mux, cfg, st, now)
 	limited := http.MaxBytesHandler(mux, maxBody)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", csp)

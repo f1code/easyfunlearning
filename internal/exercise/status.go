@@ -54,8 +54,9 @@ func lateAt(due time.Time, s settings.Settings) time.Time {
 	return due.Add(time.Duration(s.LateAfterMinutes) * time.Minute)
 }
 
-// clock panics on malformed input: ParseDay and settings.FromEnv have checked
-// both values, and a wrong time would give a wrong status silently.
+// clock panics on malformed input, because a wrong time would give a wrong status
+// silently. settings.FromEnv and ParseDay check the values, but ParseDay blanks a
+// check-in that has a problem: skip those.
 func clock(date, hhmm string, s settings.Settings) time.Time {
 	t, err := time.ParseInLocation("2006-01-02 15:04", date+" "+hhmm, s.Location)
 	if err != nil {
