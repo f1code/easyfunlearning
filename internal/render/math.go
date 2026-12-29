@@ -122,14 +122,15 @@ func (mathBlockParser) Trigger() []byte             { return []byte{'$'} }
 func (mathBlockParser) CanInterruptParagraph() bool { return true }
 func (mathBlockParser) CanAcceptIndentedLine() bool { return false }
 
-func (mathBlockParser) Open(_ ast.Node, reader text.Reader, pc parser.Context) (ast.Node, parser.State) {
+func (mathBlockParser) Open(parent ast.Node, reader text.Reader, pc parser.Context) (ast.Node, parser.State) {
 	line, segment := reader.PeekLine()
-	rest, ok := bytes.CutPrefix(line[pc.BlockOffset():], dollars)
+	// pc.BlockOffset is -1 when a tab is wider than the rest of the line.
+	rest, ok := bytes.CutPrefix(util.TrimLeftSpace(line), dollars)
 	if !ok || bytes.HasPrefix(rest, dollars[:1]) {
 		return nil, parser.NoChildren
 	}
 	end := findDelim(rest, dollars)
-	if end < 0 && !closesLater(reader.Source(), segment, pc) ||
+	if end < 0 && !closesLater(reader.Source(), segment, parent, pc) ||
 		end >= 0 && (util.IsBlank(rest[:end]) || !util.IsBlank(rest[end+2:])) {
 		return nil, parser.NoChildren
 	}
@@ -149,8 +150,8 @@ func (mathBlockParser) Continue(node ast.Node, reader text.Reader, _ parser.Cont
 	return parser.Continue | parser.NoChildren
 }
 
-// Close turns the block back into text when a blank line or the end of its
-// quote or list item came before the closing $$.
+// Close turns the block back into text if closesLater and goldmark disagree on
+// where its quote or list item ends.
 func (mathBlockParser) Close(node ast.Node, reader text.Reader, pc parser.Context) {
 	if n := node.(*mathBlock); !n.closed {
 		p := ast.NewParagraph()
@@ -166,35 +167,59 @@ func closes(line []byte) bool {
 	return i >= 0 && util.IsBlank(line[i+2:])
 }
 
-var blockEndKey = parser.NewContextKey()
-
-// blockEnd is the offset of the line that ends a block: a closer, a blank line
-// or the end of the source.
-type blockEnd struct {
-	at     int
-	closed bool
-}
+var noCloserKey = parser.NewContextKey()
 
 // closesLater reports whether a line after opener closes a block before a blank
-// line. It keeps the last end found, so many unclosed $$ cost one scan.
-func closesLater(source []byte, opener text.Segment, pc parser.Context) bool {
-	from := opener.Stop
-	end, ok := pc.Get(blockEndKey).(blockEnd)
-	if !ok || end.at < from {
-		end = blockEnd{at: from}
-		// source still has the > of each quote around the opener.
-		lineStart := bytes.LastIndexByte(source[:opener.Start], '\n') + 1
-		quotes := bytes.Count(source[lineStart:opener.Start], []byte(">"))
-		for line := range bytes.Lines(source[from:]) {
-			blank := util.IsBlank(bytes.TrimLeft(line, "> \t")) && bytes.Count(line, []byte(">")) <= quotes
-			if end.closed = closes(line); end.closed || blank {
-				break
-			}
-			end.at += len(line)
+// line or the end of parent. It keeps the offset where the last failed scan in
+// each parent stopped, so many unclosed $$ cost one scan.
+func closesLater(source []byte, opener text.Segment, parent ast.Node, pc parser.Context) bool {
+	noCloser := pc.ComputeIfAbsent(noCloserKey, func() any {
+		return map[ast.Node]int{}
+	}).(map[ast.Node]int)
+	// No closer in an outer container means none in parent.
+	for n := parent; n != nil; n = n.Parent() {
+		if noCloser[n] >= opener.Stop {
+			return false
 		}
-		pc.Set(blockEndKey, end)
 	}
-	return end.closed
+
+	// A second reader: SetPosition cannot fully restore the parser's own.
+	reader := text.NewReader(source)
+	reader.SetPosition(0, opener)
+	for {
+		reader.AdvanceLine()
+		_, segment := reader.PeekLine()
+		inside := enter(parent, reader)
+		line, _ := reader.PeekLine()
+		if inside && closes(line) {
+			return true
+		}
+		if !inside || util.IsBlank(line) {
+			noCloser[parent] = segment.Start
+			return false
+		}
+	}
+}
+
+// enter moves reader past the line prefixes of node and the containers around
+// it. It reports false if the line is outside one of them.
+func enter(node ast.Node, reader text.Reader) bool {
+	if node != nil && !enter(node.Parent(), reader) {
+		return false
+	}
+	switch n := node.(type) {
+	case *ast.Blockquote:
+		return parser.NewBlockquoteParser().Continue(n, reader, nil)&parser.Continue != 0
+	case *ast.ListItem:
+		// goldmark's list parsers write to the context, so they cannot run ahead.
+		line, _ := reader.PeekLine()
+		pos, padding := util.IndentPosition(line, reader.LineOffset(), n.Offset)
+		if pos < 0 {
+			return false
+		}
+		reader.AdvanceAndSetPadding(pos, padding)
+	}
+	return true
 }
 
 const displayOpen, displayEnd = `<div class="math display">`, `</div>`

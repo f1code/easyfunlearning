@@ -45,6 +45,12 @@ func TestMath(t *testing.T) {
 		"block in quote":       {"> $$\n> x\n> $$", "<blockquote>\n" + block("x") + "\n</blockquote>"},
 		"block, never closed":  {"$$ a\n\n*b*", "<p>$$ a</p>\n<p><em>b</em></p>"},
 		"quote ends first":     {"> $$ a\n\n$$\nx\n$$", "<blockquote>\n<p>$$ a</p>\n</blockquote>\n" + block("x")},
+		"list, quote ends":     {"> $$ a\n> - b\n$$", "<blockquote>\n<p>$$ a</p>\n<ul>\n<li>b<br>\n$$</li>\n</ul>\n</blockquote>"},
+		"list, item ends":      {"- $$ a\n  - b\n$$", "<ul>\n<li>$$ a\n<ul>\n<li>b<br>\n$$</li>\n</ul>\n</li>\n</ul>"},
+		"list, item ends, tab": {"-\t$$ a\n\t- b\n  $$", "<ul>\n<li>$$ a\n<ul>\n<li>b<br>\n$$</li>\n</ul>\n</li>\n</ul>"},
+		"block in item":        {"- $$ a\n  + b\n  $$", "<ul>\n<li>\n" + block("a\n+ b") + "\n</li>\n</ul>"},
+		"block in both":        {"> 1. $$\n>    x\n>    $$", "<blockquote>\n<ol>\n<li>\n" + block("x") + "\n</li>\n</ol>\n</blockquote>"},
+		"wide tab before $$":   {"1. > \t$$", "<ol>\n<li>\n<blockquote>\n<p>$$</p>\n</blockquote>\n</li>\n</ol>"},
 		"two on one line":      {"$$a$$ $$b$$", "<p>" + block("a") + " " + block("b") + "</p>"},
 	} {
 		t.Run(name, func(t *testing.T) { check(t, c.src, c.want) })
@@ -53,7 +59,7 @@ func TestMath(t *testing.T) {
 
 // The server accepts 200 KB from anyone on the network.
 func TestMathUnclosedIsFast(t *testing.T) {
-	for _, s := range []string{"$$a\n", "$$a\n\n", "$a ", "> $$\n\n", "$a` "} {
+	for _, s := range []string{"$$a\n", "$$a\n\n", "$a ", "> $$\n\n", "$a` ", "> $$a\n> > $$a\n"} {
 		start := time.Now()
 		HTML(strings.Repeat(s, 200_000/len(s)))
 		if d := time.Since(start); d > 2*time.Second {
