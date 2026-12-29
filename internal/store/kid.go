@@ -2,7 +2,8 @@ package store
 
 import "time"
 
-// KidExercise has no parent notes, so that no kid page can show them.
+// KidExercise has no parent notes, so that no kid page or open API
+// response can show them.
 type KidExercise struct {
 	ID             string
 	Date           string // YYYY-MM-DD

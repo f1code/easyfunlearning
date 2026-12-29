@@ -86,6 +86,18 @@ func badRequest(w http.ResponseWriter, err error) {
 	http.Error(w, "malformed request: "+err.Error(), http.StatusBadRequest)
 }
 
+// readJSON answers a bad request itself and then returns false.
+func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	body, err := io.ReadAll(r.Body)
+	if err == nil {
+		err = json.Unmarshal(body, v)
+	}
+	if err != nil {
+		badRequest(w, err)
+	}
+	return err == nil
+}
+
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
@@ -93,17 +105,11 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 }
 
 func publish(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *store.Store, now time.Time) {
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		badRequest(w, err)
-		return
-	}
 	var req struct {
 		Date  string          `json:"date"`
 		Files []exercise.File `json:"files"`
 	}
-	if err := json.Unmarshal(body, &req); err != nil {
-		badRequest(w, err)
+	if !readJSON(w, r, &req) {
 		return
 	}
 
