@@ -70,4 +70,4 @@ summary { padding: 10px 0; font-size: 17px; font-weight: 600; color: #1F3BB8; cu
 .markdown pre { overflow-x: auto; padding: 12px; border-radius: 10px; background: #EDF1F0; }
 .markdown code { font-family: ui-monospace, 'Noto Sans Mono', monospace; font-size: 16px; }
 .markdown blockquote { margin: 0 0 16px; padding-left: 16px; border-left: 3px solid #7C918C; color: #48605B; }
-.markdown .math.display { overflow-x: auto; overflow-y: hidden; }
+.markdown .math.display { display: block; overflow-x: auto; overflow-y: hidden; }

@@ -8,13 +8,16 @@ import (
 
 func inline(tex string) string { return `<span class="math inline">` + tex + `</span>` }
 func block(tex string) string  { return `<div class="math display">` + tex + `</div>` }
+func displayInText(tex string) string {
+	return `<span class="math display">` + tex + `</span>`
+}
 
 func TestMath(t *testing.T) {
 	const script, escaped = "<script>alert(1)</script>", "&lt;script&gt;alert(1)&lt;/script&gt;"
 	for name, c := range map[string]struct{ src, want string }{
 		"script inline":           {"$" + script + "$", "<p>" + inline(escaped) + "</p>"},
 		"script display":          {"$$" + script + "$$", block(escaped)},
-		"script display in text":  {"a $$" + script + "$$ b", "<p>a " + block(escaped) + " b</p>"},
+		"script display in text":  {"a $$" + script + "$$ b", "<p>a " + displayInText(escaped) + " b</p>"},
 		"script block":            {"$$\n" + script + "\n$$", block(escaped)},
 		"no emphasis":             {"$a*b*c$", "<p>" + inline("a*b*c") + "</p>"},
 		"no emphasis across math": {"$x_1$ and $x_2$", "<p>" + inline("x_1") + " and " + inline("x_2") + "</p>"},
@@ -51,7 +54,7 @@ func TestMath(t *testing.T) {
 		"block in item":        {"- $$ a\n  + b\n  $$", "<ul>\n<li>\n" + block("a\n+ b") + "\n</li>\n</ul>"},
 		"block in both":        {"> 1. $$\n>    x\n>    $$", "<blockquote>\n<ol>\n<li>\n" + block("x") + "\n</li>\n</ol>\n</blockquote>"},
 		"wide tab before $$":   {"1. > \t$$", "<ol>\n<li>\n<blockquote>\n<p>$$</p>\n</blockquote>\n</li>\n</ol>"},
-		"two on one line":      {"$$a$$ $$b$$", "<p>" + block("a") + " " + block("b") + "</p>"},
+		"two on one line":      {"$$a$$ $$b$$", "<p>" + displayInText("a") + " " + displayInText("b") + "</p>"},
 	} {
 		t.Run(name, func(t *testing.T) { check(t, c.src, c.want) })
 	}

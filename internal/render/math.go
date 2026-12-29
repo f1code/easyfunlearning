@@ -222,20 +222,18 @@ func enter(node ast.Node, reader text.Reader) bool {
 	return true
 }
 
-const displayOpen, displayEnd = `<div class="math display">`, `</div>`
-
 type mathRenderer struct{}
 
 func (mathRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(kindMathInline, func(w util.BufWriter, _ []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-		open, end := `<span class="math inline">`, `</span>`
+		open := `<span class="math inline">`
 		if node.(*mathInline).display {
-			open, end = displayOpen, displayEnd
+			open = `<span class="math display">` // a div would end the paragraph
 		}
 		if entering {
 			_, _ = w.WriteString(open)
 		} else {
-			_, _ = w.WriteString(end)
+			_, _ = w.WriteString(`</span>`)
 		}
 		return ast.WalkContinue, nil
 	})
@@ -243,9 +241,9 @@ func (mathRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 		if entering {
 			tex := bytes.TrimSpace(node.Lines().Value(source))
 			tex = bytes.TrimSuffix(bytes.TrimPrefix(tex, dollars), dollars)
-			_, _ = w.WriteString(displayOpen)
+			_, _ = w.WriteString(`<div class="math display">`)
 			_, _ = w.Write(util.EscapeHTML(bytes.TrimSpace(tex)))
-			_, _ = w.WriteString(displayEnd + "\n")
+			_, _ = w.WriteString("</div>\n")
 		}
 		return ast.WalkContinue, nil
 	})
