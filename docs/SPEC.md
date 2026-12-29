@@ -291,11 +291,25 @@ A small local config file holds the server URL and the monitor's output name. Ev
 - Unfinished work from an earlier check-in joins the next one in **one** popup, oldest first.
 - Work submitted early causes no popup.
 - It stops at `missing_after`.
-- If the server can't be reached, it stays silent and keeps trying.
+- If the server can't be reached, it stays silent and keeps trying: an open popup keeps its content, a closed one stays closed. An answer that lacks an expected field counts as a failed request; the app writes an error to its own log.
+- The server's status decides; the app compares no deadline.
+- It sends `reminded` once per exercise, when a popup first lists it.
+- The app keeps quiet time and the exercises already reported as `reminded` in memory only. After a restart, the popup shows at the first answer with due work.
 
 ### What it shows
 
 Fullscreen on the second monitor, as in the mockup: the due work on top, then the rest of the day. Titles only; the question stays on the website. With several exercises due, it lists them all, oldest first.
+
+| Part | Text |
+|---|---|
+| Heading | `Your 13:00 check-in` if every due exercise has that check-in, else `Your check-ins` |
+| Due exercise, "Due now" | Title, `French, 15 min. Late after 14:00.` |
+| Due exercise, "Late" | Title, `French, 15 min. Late.` |
+| Rest of the day, not due yet | `Due at 16:00`, title |
+| Rest of the day, submitted | `Done at 10:25`, title |
+| Snooze button | `5 more minutes`, from `snooze_minutes`; `1 more minute` for 1 |
+
+Times print as the server writes them, in its timezone.
 
 | Action | Result |
 |---|---|
@@ -305,7 +319,9 @@ Fullscreen on the second monitor, as in the mockup: the due work on top, then th
 
 The popup has no "Copy as Markdown" button, unlike the mockup. The exercise page has one, and copying from a window without focus is unreliable under Wayland.
 
-Quiet time runs its full length; a new check-in doesn't cut it short. With the defaults, that check-in's popup comes at most 30 minutes late, inside the on-time hour. If the work is submitted while the popup is open, it closes by itself within a minute.
+Quiet time runs its full length; a new check-in doesn't cut it short. With the defaults, that check-in's popup comes at most 30 minutes late, inside the on-time hour. If the work is submitted while the popup is open, it closes by itself within a minute; a click that arrives after that does nothing.
+
+The app measures snooze and quiet time on the computer's own clock, and time asleep counts. The popup returns at the first contact with the server after they end, so up to a minute later.
 
 ### KDE behaviour
 
