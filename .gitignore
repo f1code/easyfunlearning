@@ -4,3 +4,4 @@ dev.db*
 .DS_Store
 .env
 submissions/
+__pycache__/
