@@ -192,24 +192,19 @@ class ReminderTest(unittest.TestCase):
         QTest.qWait(50)
         self.assertEqual(self.server.events, [])
 
-    def test_server_unreachable(self):
+    def test_no_answer(self):
         closed = Server()
         closed.stop()
-        with mock.patch.object(reminder, "POLL_MS", 20), \
-                mock.patch.object(reminder.App, "on_today", autospec=True, side_effect=reminder.App.on_today) as on_today:
-            app = self.app(url=closed.url)
-            self.wait(lambda: on_today.call_count >= 2)
-        self.assertEqual({call.args[1] for call in on_today.call_args_list}, {None})
-        self.assertFalse(app.window.isVisible())
-
-    def test_silent_server_times_out(self):
         self.server.hang = threading.Event()
         self.addCleanup(self.server.hang.set)
-        with mock.patch.object(reminder, "POLL_MS", 300), mock.patch.object(reminder, "TIMEOUT_MS", 100), \
-                mock.patch.object(reminder.App, "on_today", autospec=True, side_effect=reminder.App.on_today) as on_today:
-            self.app()
-            self.wait(lambda: on_today.call_count >= 2)
-        self.assertEqual({call.args[1] for call in on_today.call_args_list}, {None})
+        for name, url in ("closed port", closed.url), ("hanging server", self.server.url):
+            with self.subTest(name), \
+                    mock.patch.object(reminder, "POLL_MS", 300), mock.patch.object(reminder, "TIMEOUT_MS", 100):
+                app = self.app(url=url)
+                with mock.patch.object(app, "on_today", side_effect=app.on_today) as on_today:
+                    self.wait(lambda: on_today.call_count >= 2)
+                self.assertEqual({call.args[0] for call in on_today.call_args_list}, {None})
+                self.assertFalse(app.window.isVisible())
         self.assertGreaterEqual(self.server.polls, 2)
 
     def test_failed_answer_keeps_the_popup(self):
@@ -278,6 +273,17 @@ reminder.App.place = place_and_close
 raise SystemExit(reminder.main())
 """
 
+# Runs main() up to the point where the app would start.
+PRINT_APP_ID = """
+import sys
+
+import reminder
+from PySide6.QtGui import QGuiApplication
+
+reminder.App.run = lambda app: sys.exit(print(QGuiApplication.desktopFileName()))
+reminder.main()
+"""
+
 
 class CommandTest(unittest.TestCase):
     def setUp(self):
@@ -287,13 +293,23 @@ class CommandTest(unittest.TestCase):
         self.config.parent.mkdir(parents=True)
         self.env = os.environ | {"HOME": folder.name, "QT_QPA_PLATFORM": platform}
 
+    def run_python(self, *args):
+        return subprocess.run([sys.executable, *args], env=self.env, cwd=SCRIPT.parent, capture_output=True, text=True,
+                              timeout=30)
+
     def run_script(self, *args):
-        return subprocess.run([sys.executable, SCRIPT, *args], env=self.env, capture_output=True, text=True, timeout=30)
+        return self.run_python(SCRIPT, *args)
 
     def test_list_screens_needs_no_config(self):
         result = self.run_script("--list-screens")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "A: 1920x1080 at 0,0\nB: 1920x1080 at 1920,0\n")
+
+    def test_app_id_matches_the_kwin_rule(self):
+        self.config.write_text('url = "http://127.0.0.1:9"\n')
+        result = self.run_python("-c", PRINT_APP_ID)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "com.f1code.easyfunlearning.reminder\n")
 
     def test_bad_config(self):
         for content in None, "", "url = ", "url = 5":
@@ -340,6 +356,5 @@ class CommandTest(unittest.TestCase):
 
     def test_closing_the_sample_ends_the_process(self):
         self.config.write_text('url = "http://127.0.0.1:9"\n')
-        result = subprocess.run([sys.executable, "-c", CLOSE_POPUPS, "--test"], env=self.env, cwd=SCRIPT.parent,
-                                timeout=30)
-        self.assertEqual(result.returncode, 0)
+        result = self.run_python("-c", CLOSE_POPUPS, "--test")
+        self.assertEqual(result.returncode, 0, result.stderr)
