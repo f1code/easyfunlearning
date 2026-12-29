@@ -124,7 +124,7 @@ Rewrite each sentence in the passé composé.
 
 ### Commands
 
-A small Go CLI in this repo, sharing its parsing and validation code with the server. Server URL and API token are in a local file ignored by git.
+A small Go CLI in this repo, sharing its parsing and validation code with the server. Server URL and API token are in `.env` in the repo root, ignored by git: `EFL_URL` and `EFL_API_TOKEN`.
 
 | Command | Does |
 |---|---|
@@ -241,18 +241,20 @@ Same pattern as the budget app on the same server: Dokku, a name that resolves t
 - **Name:** an A record in the `f1code.com` zone on Route 53, `easyfunlearning.f1code.com` → the server's LAN IP. If it doesn't resolve at home, the router's DNS rebinding protection blocks it: allow the name there or add a local DNS entry. Check from the kid's computer too.
 - **Certificate:** the `dokku-letsencrypt` plugin with `dns-provider route53`, using the IAM user made for the budget app.
 - **Port 80 belongs to Home Assistant.** No Dokku app maps it, and `http://` doesn't redirect. Always use `https://`.
-- **Storage:** the database lives at `/data`, mounted from Dokku storage. Without the mount, every deploy starts with an empty database. The container's user must be able to write there.
-- **Deploy:** `git push dokku main`, built from the `Dockerfile` in the repo root.
-- **Backup:** `/var/lib/dokku/data/storage/easyfunlearning-data` on the server. `efl pull` also copies submissions to the Mac.
+- **Storage:** the database lives at `/data`, mounted from Dokku storage; a container's own disk is lost at each deploy. The image has no `/data`, so the server refuses to start without the mount. The container runs as uid 32767, the owner `storage:create --chown herokuish` gives the folder. Check the owner after creating it.
+- **Deploy:** `git push dokku main`, built from the `Dockerfile` in the repo root. The deploying computer's public key must be on the `dokku` user.
+- **Backup:** `/var/lib/dokku/data/storage/easyfunlearning-data` on the server: `sudo tar czf ~/easyfunlearning-backup-$(date +%F).tgz -C /var/lib/dokku/data/storage easyfunlearning-data`. `efl pull` also copies submissions to the Mac.
 
-One-time setup, with `sudo` on the server or as `ssh dokku@<server> …`:
+One-time setup, with `sudo` on the server or as `ssh dokku@<server> …` (`ssh-keys:add` needs `sudo`):
 
 ```bash
+dokku ssh-keys:add mac <public-key-file>             # once per computer that deploys
 dokku apps:create easyfunlearning
-dokku storage:create easyfunlearning-data
+dokku storage:create easyfunlearning-data --chown herokuish
 dokku storage:mount easyfunlearning easyfunlearning-data --container-dir /data
 dokku domains:set easyfunlearning easyfunlearning.f1code.com
-dokku config:set easyfunlearning EFL_ADMIN_HASH=<hash> EFL_API_TOKEN=<token> EFL_SESSION_KEY=<key>
+dokku config:set --no-restart easyfunlearning EFL_API_TOKEN=<token>
+dokku git:set easyfunlearning deploy-branch main
 dokku ports:set easyfunlearning http:8080:5000      # temporary, until the certificate exists
 
 git push dokku main                                  # on the Mac; remote dokku@<server>:easyfunlearning
@@ -269,7 +271,9 @@ dokku proxy:build-config easyfunlearning
 curl -I https://easyfunlearning.f1code.com
 ```
 
-Renewal runs from the cron job the budget setup added (`dokku letsencrypt:cron-job --add`).
+`config:set` prints the values it sets, and `letsencrypt:report` prints the Route 53 secret: keep both off shared screens. The admin step adds `EFL_ADMIN_HASH` and `EFL_SESSION_KEY`.
+
+Renewal needs the plugin's cron job: `dokku letsencrypt:cron-job` reports it, `--add` installs it.
 
 ## 8. Reminder app
 
