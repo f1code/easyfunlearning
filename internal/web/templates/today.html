@@ -1,0 +1,42 @@
+{{define "title"}}Today's work{{end}}
+{{define "head"}}<meta http-equiv="refresh" content="60">{{end}}
+{{define "main"}}
+<main class="today">
+<header>
+<div>
+<h1>{{.Now.Format "Monday 2 January"}}</h1>
+{{if .Rows}}<p class="muted">{{.Done}} of {{len .Rows}} done, about {{.MinutesLeft}} minutes left</p>{{end}}
+</div>
+<p class="time">{{.Now.Format "15:04"}}</p>
+</header>
+{{if .Rows}}
+{{/* role: Safari drops list semantics with list-style none. */ -}}
+<ul class="rows" role="list">
+{{range .Rows}}
+{{if .Done}}
+<li class="row done">
+<div class="label"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5l4.5 4.5L18 6.5"></path></svg>Done</div>
+<div class="work"><h2>{{.Title}}</h2><p>{{.Subject}}, submitted at {{.SubmittedAt.Format "15:04"}}</p></div>
+<a href="/e/{{.ID}}" aria-label="See my answer: {{.Title}}">See my answer</a>
+</li>
+{{else if .Upcoming}}
+<li class="row">
+<div class="label">Due at {{.Due.Format "15:04"}}</div>
+<div class="work"><h2>{{.Title}}</h2><p>{{.Subject}}, {{.Minutes}} min</p></div>
+<a class="button" href="/e/{{.ID}}" aria-label="Do it early: {{.Title}}">Do it early</a>
+</li>
+{{else}}
+<li class="row due">
+<div class="label">{{if .DueNow}}Due now{{else}}Late{{end}}</div>
+<div class="work"><h2>{{.Title}}</h2><p>{{.Subject}}, {{.Minutes}} min{{if .DueNow}}. Late after {{.LateAt.Format "15:04"}}.{{end}}</p></div>
+<a class="button" href="/e/{{.ID}}" aria-label="Start: {{.Title}}">Start</a>
+</li>
+{{end}}
+{{end}}
+</ul>
+<p class="muted">Finish something early and its reminder won't pop up.</p>
+{{else}}
+<p>Nothing for today.</p>
+{{end}}
+</main>
+{{end}}

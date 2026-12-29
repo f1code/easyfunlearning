@@ -3,13 +3,10 @@ package web
 import (
 	"net/http/httptest"
 	"testing"
-	"time"
-
-	"github.com/f1code/easyfunlearning/internal/settings"
 )
 
 func TestStatusAndCSP(t *testing.T) {
-	h := New(settings.Settings{}, nil, time.Now)
+	h := newSite(t, today+" 09:00").h
 	for path, want := range map[string]int{"/": 200, "/nope": 404} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))

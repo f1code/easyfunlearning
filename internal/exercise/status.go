@@ -29,7 +29,7 @@ func DueAt(date, checkin string, firstPublished time.Time, s settings.Settings) 
 // StatusOf takes a zero firstSubmitted for an exercise without submission. A
 // boundary instant belongs to the later state.
 func StatusOf(date string, due, firstSubmitted, now time.Time, s settings.Settings) Status {
-	late := lateAt(due, s)
+	late := LateAt(due, s)
 	switch {
 	case !firstSubmitted.IsZero() && firstSubmitted.Before(late):
 		return OnTime
@@ -47,10 +47,11 @@ func StatusOf(date string, due, firstSubmitted, now time.Time, s settings.Settin
 
 // TooLate reports that an exercise would turn missing before it turns late.
 func TooLate(date string, due time.Time, s settings.Settings) bool {
-	return lateAt(due, s).After(clock(date, s.MissingAfter, s))
+	return LateAt(due, s).After(clock(date, s.MissingAfter, s))
 }
 
-func lateAt(due time.Time, s settings.Settings) time.Time {
+// LateAt is the instant from which an exercise counts as late.
+func LateAt(due time.Time, s settings.Settings) time.Time {
 	return due.Add(time.Duration(s.LateAfterMinutes) * time.Minute)
 }
 

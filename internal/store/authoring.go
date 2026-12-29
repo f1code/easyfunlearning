@@ -112,24 +112,24 @@ func (s *Store) DeleteExercise(id string) error {
 	if errors.As(err, &sqliteErr) && sqliteErr.Code() == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY {
 		return ErrSubmitted
 	}
-	return oneRow(res, err)
-}
-
-// AddSubmission stores the next version, with the question as it is now.
-func (s *Store) AddSubmission(exerciseID, answer string, now time.Time) error {
-	return oneRow(s.db.Exec(`INSERT INTO submissions (exercise_id, version, answer, question, submitted_at)
-		SELECT id, (SELECT coalesce(max(version), 0) + 1 FROM submissions WHERE exercise_id = e.id), ?, body, ?
-		FROM exercises e WHERE id = ?`, answer, now.Unix(), exerciseID))
-}
-
-func oneRow(res sql.Result, err error) error {
 	if err != nil {
 		return err
 	}
-	n, err := res.RowsAffected()
-	if err == nil && n == 0 {
-		return ErrNotFound
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return err
 	}
+	return ErrNotFound
+}
+
+// AddSubmission stores the next version, with the question as it is now. It
+// stores nothing for an unknown exercise, or if answer equals the latest
+// version. One statement does it all, so a double click on Submit adds one version.
+func (s *Store) AddSubmission(exerciseID, answer string, now time.Time) error {
+	_, err := s.db.Exec(`INSERT INTO submissions (exercise_id, version, answer, question, submitted_at)
+		SELECT id, (SELECT coalesce(max(version), 0) + 1 FROM submissions WHERE exercise_id = e.id), ?1, body, ?2
+		FROM exercises e WHERE id = ?3 AND ?1 IS NOT
+			(SELECT answer FROM submissions WHERE exercise_id = e.id ORDER BY version DESC LIMIT 1)`,
+		answer, now.Unix(), exerciseID)
 	return err
 }
 

@@ -1,0 +1,50 @@
+{{define "title"}}{{.Exercise.Title}}{{end}}
+{{define "head"}}<link rel="stylesheet" href="/static/katex/katex.min.css">
+<script defer src="/static/katex/katex.min.js"></script>
+<script defer src="/static/app.js"></script>{{end}}
+{{define "main"}}
+<main class="exercise">
+<a class="back" href="/">Back to today</a>
+{{with .Exercise}}
+<header>
+<h1>{{.Title}}</h1>
+<p class="status">
+{{- if .Done}}Done, submitted at {{.SubmittedAt.Format "15:04"}}
+{{- else if .Upcoming}}Due at {{.Due.Format "15:04"}}
+{{- else if .DueNow}}Due now, late after {{.LateAt.Format "15:04"}}
+{{- else}}Late{{end -}}
+</p>
+</header>
+{{end}}
+<div class="columns">
+<section class="question">
+<div class="markdown">{{markdown .Exercise.Body}}</div>
+<button type="button" class="button" id="copy" data-markdown="{{.Exercise.Body}}">Copy as Markdown</button>
+</section>
+<section class="answer">
+<form method="post" data-draft="draft:{{.Exercise.ID}}">
+<div class="bar">
+<label for="answer">Your answer</label>
+<button type="button" id="toggle">Preview</button>
+</div>
+{{if .Problem}}<p id="problem" class="notice problem" role="alert">{{.Problem}}</p>{{end}}
+{{/* The parser drops the first newline in a textarea. autocomplete: Firefox else restores old text on reload. */ -}}
+<textarea id="answer" name="answer" autocomplete="off"{{if .Problem}} aria-invalid="true" aria-describedby="problem" autofocus{{end}}>
+{{.Answer}}</textarea>
+<div id="preview" class="markdown" hidden></div>
+<div class="bar">
+<p class="muted">Paste from Obsidian. Drafts save by themselves.</p>
+<button class="button primary">{{if .Answer}}Submit again{{else}}Submit{{end}}</button>
+</div>
+{{if .Answer}}<p class="notice" role="status">Submitted. You can still change it and submit again.</p>{{end}}
+</form>
+{{range .Earlier}}
+<details>
+<summary>Version {{.Number}}, submitted at {{.SubmittedAt.Format "15:04"}}</summary>
+<div class="markdown">{{markdown .Answer}}</div>
+</details>
+{{end}}
+</section>
+</div>
+</main>
+{{end}}

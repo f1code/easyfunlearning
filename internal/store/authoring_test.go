@@ -1,7 +1,6 @@
 package store
 
 import (
-	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -9,8 +8,11 @@ import (
 
 func TestAddSubmission(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "efl.db"))
-	if err := s.AddSubmission("a", "x", time.Unix(5, 0)); !errors.Is(err, ErrNotFound) {
-		t.Errorf("unknown exercise: got %v", err)
+	if err := s.AddSubmission("a", "x", time.Unix(5, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if subs, err := s.Submissions(""); err != nil || len(subs) != 0 {
+		t.Fatalf("unknown exercise: got %+v, %v", subs, err)
 	}
 	exec(t, s, insertExercise)
 	if err := s.AddSubmission("a", "one", time.Unix(5, 0)); err != nil {
@@ -18,6 +20,9 @@ func TestAddSubmission(t *testing.T) {
 	}
 	exec(t, s, `UPDATE exercises SET body = 'B2'`)
 	if err := s.AddSubmission("a", "two", time.Unix(6, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddSubmission("a", "two", time.Unix(7, 0)); err != nil {
 		t.Fatal(err)
 	}
 	subs, err := s.Submissions("")

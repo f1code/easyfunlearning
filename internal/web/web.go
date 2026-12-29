@@ -2,7 +2,6 @@
 package web
 
 import (
-	"io"
 	"net/http"
 	"time"
 
@@ -19,9 +18,7 @@ const csp = "default-src 'self'; style-src 'self' 'unsafe-inline'"
 // New returns the site. Handlers read the time only through now.
 func New(cfg settings.Settings, st *store.Store, now func() time.Time) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, "easyfunlearning\n")
-	})
+	kidRoutes(mux, cfg, st, now)
 	authoringRoutes(mux, cfg, st, now)
 	limited := http.MaxBytesHandler(mux, maxBody)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

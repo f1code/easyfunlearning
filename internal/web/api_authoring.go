@@ -76,6 +76,16 @@ func serverError(w http.ResponseWriter, r *http.Request, err error) {
 	http.Error(w, "internal error", http.StatusInternalServerError)
 }
 
+// badRequest answers an error from reading or parsing the request body.
+func badRequest(w http.ResponseWriter, err error) {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+	http.Error(w, "malformed request: "+err.Error(), http.StatusBadRequest)
+}
+
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
@@ -84,20 +94,16 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 
 func publish(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *store.Store, now time.Time) {
 	body, err := io.ReadAll(r.Body)
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+	if err != nil {
+		badRequest(w, err)
 		return
 	}
 	var req struct {
 		Date  string          `json:"date"`
 		Files []exercise.File `json:"files"`
 	}
-	if err == nil {
-		err = json.Unmarshal(body, &req)
-	}
-	if err != nil {
-		http.Error(w, "malformed request: "+err.Error(), http.StatusBadRequest)
+	if err := json.Unmarshal(body, &req); err != nil {
+		badRequest(w, err)
 		return
 	}
 
