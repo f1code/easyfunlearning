@@ -1,6 +1,6 @@
 # easyfunlearning: specification
 
-Status: agreed design, reviewed 2026-12-28, nothing built yet.
+Status: agreed design, reviewed 2026-12-28, only the focus spike is built (section 10, step 0).
 Mockup: <https://claude.ai/artifact/VrCefTh2ZranDKUNX4bvXy> (public: anyone with the link can open it). Where mockup and spec differ, the spec wins.
 
 Items marked **[assumption]** were proposed during design and not explicitly confirmed. Change them freely.
@@ -263,7 +263,7 @@ Renewal runs from the cron job the budget setup added (`dokku letsencrypt:cron-j
 
 Python with PySide6, started at login as a systemd user service. It stays in Python because Qt fits KDE and Go's Qt options are less established. It shares no code with the server and only uses the API.
 
-Install PySide6 from pacman (`pyside6`), so it uses the system Qt. The pip wheel bundles its own Qt and can't load KDE's layer-shell plugin.
+Install PySide6 from pacman (`pyside6`), so it uses the system Qt. The pip wheel bundles its own Qt and can't load KDE's layer-shell plugin, which the fallback below needs.
 
 A small local config file holds the server URL and the monitor's output name. Everything else comes from the API.
 
@@ -294,10 +294,20 @@ Quiet time runs its full length; a new check-in doesn't cut it short. With the d
 ### KDE behaviour
 
 - The monitor is configurable by output name (e.g. `HDMI-A-1`). With only one monitor, it shows a normal window, not fullscreen.
-- **It must not take keyboard focus** from a game or other app on the main monitor. KWin gives every new window focus by default, and a Wayland application can't refuse it. The spike (section 10, step 0) picks the first of these that works:
-  1. A normal window plus a KWin window rule, `Accept focus: Force No`, matched on the app's id. The installer writes the rule.
-  2. A layer-shell surface with `KeyboardInteractivityNone`, set through the QML module `org.kde.layershell`. `QT_WAYLAND_SHELL_INTEGRATION=layer-shell` applies to every window of the process.
-  3. No window: a critical notification (`notify-send -u critical`).
+- Before showing the window, call `setGeometry(screen.geometry())` as well as `setScreen(screen)`. Qt derives the screen from the geometry, so `setScreen()` alone opens the window on the monitor at (0,0).
+- **It must not take keyboard focus** from a game or other app on the main monitor. KWin gives every new window focus by default, and a Wayland application can't refuse it. The spike (section 10, step 0) chose a normal fullscreen window plus a KWin window rule, `Accept focus: Force No`, matched on the app's id, set with `setDesktopFileName`. Clicks still reach the buttons.
+- The installer writes the rule to `kwinrulesrc`, group `easyfunlearning-reminder`, with `kwriteconfig6`, then runs `qdbus6 org.kde.KWin /KWin reconfigure`:
+
+  | Key | Value |
+  |---|---|
+  | `Description` | `easyfunlearning reminder: no focus` |
+  | `wmclass` | `com.f1code.easyfunlearning.reminder` |
+  | `wmclassmatch` | `1` (exact match) |
+  | `acceptfocus` | `false` |
+  | `acceptfocusrule` | `2` (force) |
+
+  Never write `[General] rules=`: Plasma 6.8 then deletes every group that list omits. The installer prints the System Settings steps instead of writing the group if Plasma is older than 6.8 or its version is unknown, or if `kwinrulesrc` already has a non-empty `[General] rules=`.
+- Fallbacks if the rule fails with some game, neither tested: a layer-shell surface with `KeyboardInteractivityNone` (QML module `org.kde.layershell`), then a critical notification (`notify-send -u critical`).
 - Provide `--test` (show the popup now, log nothing) and `--list-screens`.
 
 Target Plasma 6 on Wayland; Plasma 6.8 removed the X11 session. The installer should check `$XDG_SESSION_TYPE` and warn if it isn't `wayland`.
@@ -323,9 +333,9 @@ Go tests sit next to the code they test.
 
 ## 10. Build order
 
-Step 0 decides how the popup is built. Each later step is usable on its own.
+Step 0 decided how the popup is built. Each later step is usable on its own.
 
-0. **Focus spike**, on the kid's computer: a short script opens a fullscreen window on the second monitor while a fullscreen game runs on the main one. Pass: the game keeps keyboard focus and doesn't minimise, and the window's buttons still take clicks.
+0. **Focus spike**, done 2026-12-29 with `reminder/spike.py` on the kid's computer: the KWin rule worked with Kerbal Space Program. The popup opened on the second monitor, on top of the active window there; the game stayed fullscreen and kept the keyboard and the buttons worked. Not confirmed: three passes in a row, whether the game ran through XWayland, and whether the browser tab opened in front of the game or behind it. Not tested: a Proton game or one that captures the mouse.
 1. **Website core:** validation, publishing, today page, submitting, status rules; deployed on Dokku with its certificate
 2. **Authoring:** the `efl` commands and `CLAUDE.md`
 3. **Admin:** login, day table, submission view, downloads
@@ -362,6 +372,6 @@ Later, if wanted: parent comments on answers, streaks, more kids, sending answer
 
 ## 12. Open questions
 
-1. Which focus route works on the kid's computer: KWin rule, layer-shell or notification? Step 0 answers it.
+1. Does the KWin rule work three times in a row, also with a Proton game and one that captures the mouse, if the kid plays any? Check in step 4.
 
 Settled in review, 2026-12-28: the hostname is `easyfunlearning.f1code.com`; one hour for "late" and 19:00 for "missing" stay as defaults.
