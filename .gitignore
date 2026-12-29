@@ -1,2 +1,4 @@
 kanban/
 worktrees/
+dev.db*
+.DS_Store
