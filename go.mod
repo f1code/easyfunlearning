@@ -3,6 +3,7 @@ module github.com/f1code/easyfunlearning
 go 1.26.0
 
 require (
+	github.com/yuin/goldmark v1.8.8
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.64.0
 )
