@@ -281,11 +281,18 @@ Python with PySide6, started at login as a systemd user service. It stays in Pyt
 
 Install PySide6 from pacman (`pyside6`), so it uses the system Qt. The pip wheel bundles its own Qt and can't load KDE's layer-shell plugin, which the fallback below needs.
 
-A small local config file holds the server URL and the monitor's output name. Everything else comes from the API.
+The config file `~/.config/easyfunlearning/reminder.toml` holds the server URL and the monitor's output name. Everything else comes from the API.
+
+```toml
+url = "https://easyfunlearning.f1code.com"
+screen = "HDMI-A-1"
+```
+
+`url` is required: without it the app exits with status 1 and names the file. `screen` is optional.
 
 ### When it appears
 
-- It contacts the server every minute.
+- It contacts the server at start, then every minute. A request that gets no data for 10 seconds counts as failed.
 - It appears when at least one exercise is "Due now" or "Late", is not submitted, and no quiet time is running.
 - If the computer was off at check-in time, it appears within a few minutes after login.
 - Unfinished work from an earlier check-in joins the next one in **one** popup, oldest first.
@@ -294,11 +301,12 @@ A small local config file holds the server URL and the monitor's output name. Ev
 - If the server can't be reached, it stays silent and keeps trying: an open popup keeps its content, a closed one stays closed. An answer that lacks an expected field counts as a failed request; the app writes an error to its own log.
 - The server's status decides; the app compares no deadline.
 - It sends `reminded` once per exercise, when a popup first lists it.
+- It sends each event once; if that fails, it logs the failure and drops the event.
 - The app keeps quiet time and the exercises already reported as `reminded` in memory only. After a restart, the popup shows at the first answer with due work.
 
 ### What it shows
 
-Fullscreen on the second monitor, as in the mockup: the due work on top, then the rest of the day. Titles only; the question stays on the website. With several exercises due, it lists them all, oldest first.
+Fullscreen on the second monitor, as in the mockup: the due work on top, then the rest of the day. Titles only; the question stays on the website. With several exercises due, it lists them all in smaller type, oldest first; five fit a 1920×1080 screen, and more shrink to fit.
 
 | Part | Text |
 |---|---|
@@ -325,7 +333,7 @@ The app measures snooze and quiet time on the computer's own clock, and time asl
 
 ### KDE behaviour
 
-- The monitor is configurable by output name (e.g. `HDMI-A-1`). With only one monitor, it shows a normal window, not fullscreen.
+- The monitor is configurable by output name (e.g. `HDMI-A-1`). With only one monitor, no `screen` key or an unknown name, it shows a normal window on the primary monitor, not fullscreen. It checks this each time it opens, and when a monitor comes or goes while it is open.
 - Before showing the window, call `setGeometry(screen.geometry())` as well as `setScreen(screen)`. Qt derives the screen from the geometry, so `setScreen()` alone opens the window on the monitor at (0,0).
 - **It must not take keyboard focus** from a game or other app on the main monitor. KWin gives every new window focus by default, and a Wayland application can't refuse it. The spike (section 10, step 0) chose a normal fullscreen window plus a KWin window rule, `Accept focus: Force No`, matched on the app's id, set with `setDesktopFileName`. Clicks still reach the buttons.
 - The installer writes the rule to `kwinrulesrc`, group `easyfunlearning-reminder`, with `kwriteconfig6`, then runs `qdbus6 org.kde.KWin /KWin reconfigure`:
@@ -340,7 +348,8 @@ The app measures snooze and quiet time on the computer's own clock, and time asl
 
   Never write `[General] rules=`: Plasma 6.8 then deletes every group that list omits. The installer prints the System Settings steps instead of writing the group if Plasma is older than 6.8 or its version is unknown, or if `kwinrulesrc` already has a non-empty `[General] rules=`.
 - Fallbacks if the rule fails with some game, neither tested: a layer-shell surface with `KeyboardInteractivityNone` (QML module `org.kde.layershell`), then a critical notification (`notify-send -u critical`).
-- Provide `--test` (show the popup now, log nothing) and `--list-screens`.
+- `--test` shows a sample popup now, placed by the config file, and sends nothing to the server. Start opens the Today page. Either button, or closing the window, ends it.
+- `--list-screens` prints each monitor's output name, size and position. It needs no config file.
 
 Target Plasma 6 on Wayland; Plasma 6.8 removed the X11 session.
 
