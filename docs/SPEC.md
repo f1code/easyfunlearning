@@ -47,34 +47,34 @@ A day with nothing published has no popups. There is no holiday calendar.
 
 All times use the server's clock and the configured timezone. The kid's clock is never trusted for deadlines.
 
-| Setting | Default | |
-|---|---|---|
-| `timezone` | `Europe/Brussels` | |
-| `checkins` | `10:00`, `13:00`, `16:00` | |
-| `late_after_minutes` | 60 | |
-| `missing_after` | `19:00` | |
-| `snooze_minutes` | 5 | |
-| `working_minutes` | 30 | Quiet time after Start |
+| Setting | Variable | Default | |
+|---|---|---|---|
+| `timezone` | `EFL_TIMEZONE` | `Europe/Brussels` | |
+| `checkins` | `EFL_CHECKINS` | `10:00,13:00,16:00` | |
+| `late_after_minutes` | `EFL_LATE_AFTER_MINUTES` | 60 | |
+| `missing_after` | `EFL_MISSING_AFTER` | `19:00` | |
+| `snooze_minutes` | `EFL_SNOOZE_MINUTES` | 5 | |
+| `working_minutes` | `EFL_WORKING_MINUTES` | 30 | Quiet time after Start |
 
-Settings are environment variables on the Dokku app, with these defaults. The reminder app reads them from the API. The server refuses to start if any check-in + `late_after_minutes` falls after `missing_after`.
+Settings are environment variables on the Dokku app, with these defaults. The reminder app reads them from the API, under the names in the first column. The server refuses to start on a value it can't read, or if any check-in + `late_after_minutes` falls after `missing_after`.
 
 ### Status of an exercise
 
 **Due time** is the check-in, or the first publish if that came later. Work published at 11:30 for the 10:00 check-in is due at 11:30.
 
-Checked in this order. The kid's page and the admin page use the same function.
+Checked in this order. The kid's page and the admin page use the same function. API answers and downloads carry the code.
 
-| Condition | Kid sees | Parent sees |
-|---|---|---|
-| Submitted before due time + 60 min | Done at 10:25 | On time |
-| Submitted later | Done at 14:20 | Late |
-| Not submitted, before due time | Due at 13:00 | Not due yet |
-| Not submitted, within 60 min of due time | Due now | Due now |
-| Not submitted, after that | Late | Late, not submitted |
-| Not submitted, after 19:00 or on a past day | Late (today only) | Missing |
+| Code | Condition | Kid sees | Parent sees |
+|---|---|---|---|
+| `on_time` | Submitted before due time + 60 min | Done at 10:25 | On time |
+| `submitted_late` | Submitted later | Done at 14:20 | Late |
+| `not_due` | Not submitted, before due time | Due at 13:00 | Not due yet |
+| `due_now` | Not submitted, within 60 min of due time | Due now | Due now |
+| `late` | Not submitted, after that | Late | Late, not submitted |
+| `missing` | Not submitted, after 19:00 or on a past day | Late (today only) | Missing |
 
 - The **first** submission decides on time or late. Resubmitting never changes that status.
-- Exactly at due time + 60 min counts as late.
+- A boundary instant belongs to the later state: exactly at due time is "Due now", exactly at due time + 60 min is late, exactly at 19:00 is missing.
 - Submitting after 19:00 on the same day is allowed and counts as late, not missing.
 
 ### What the kid can see
@@ -82,6 +82,7 @@ Checked in this order. The kid's page and the admin page use the same function.
 - All of today's work from the start of the day, including parts not yet due. Any part can be submitted early.
 - Nothing from future days, not even by guessing a URL or calling the API.
 - Unfinished work from past days disappears from the kid's page and stays "Missing" for the parent. To have it done anyway, the parent adds it to a new day.
+- Finished work from past days disappears from the kid's pages too: an exercise page exists only on its own day.
 
 ## 5. Exercise files
 
@@ -105,14 +106,16 @@ Rewrite each sentence in the passé composé.
 
 | Field | Required | Rule |
 |---|---|---|
-| `id` | yes | Lowercase letters, digits and hyphens; unique |
+| `id` | yes | Lowercase letters, digits and hyphens; unique; the file is named `<id>.md` |
 | `title` | yes | |
 | `subject` | yes | |
 | `checkin` | yes | One of the configured check-ins |
-| `minutes` | yes | Whole number, estimated time |
+| `minutes` | yes | Whole number, 1 or more; estimated time |
 | `parent_notes` | no | Answers and things to look for |
 
+- The body, which is the question, must not be blank.
 - Reject unknown fields, so a typo doesn't pass silently. `KnownFields(true)` in `gopkg.in/yaml.v3` does this.
+- Validate `minutes` on the YAML node. Into an integer field, `yaml.v3` decodes `15.5` as 15 and `015` as 13 without error (checked 2026-12-29).
 - Accept `checkin` with or without quotes. `yaml.v3` decoding into a string field returns `13:00` both ways (checked 2026-12-28). YAML 1.1 parsers read it as 780, so keep a test.
 - `parent_notes` must never appear in a kid page or an unauthenticated API response. Store it separately from the body and cover this with a test.
 - A check-in may have more than one exercise. The popup lists them all.
@@ -135,6 +138,9 @@ A small Go CLI in this repo, sharing its parsing and validation code with the se
 - The server validates again on publish and never relies on the CLI's check.
 - Publishing is all or nothing: one invalid file means nothing from that day is published.
 - `publish` rejects new work for today whose due time + `late_after_minutes` would fall after `missing_after`. Too late for today; use another day.
+- `publish` rejects a date before today.
+- `efl` sends the API token with every call. `GET /api/today` with the token records no "last seen", so `efl check` never counts as the reminder.
+- `efl pull` writes `submissions/YYYY-MM-DD/<id>.md` for the latest version and `<id>.v<N>.md` for each earlier one. Each file has front matter (id, title, subject, check-in, version, submitted time, status code), then the question as it was, then the answer.
 
 ### `CLAUDE.md`
 
@@ -151,14 +157,14 @@ The repo's `CLAUDE.md` tells Claude Code how to plan a day:
 
 ### Kid pages (no login)
 
-- **Today** (`/`): date, how many are done, and one row per exercise with its status. "Due now" and "Late" come first, then upcoming, then done.
+- **Today** (`/`): date, how many are done, and one row per exercise with its status. "Due now" and "Late" come first, then upcoming, then done. The page reloads itself every minute.
 - **Exercise** (`/e/<id>`):
   - The question, with "Copy as Markdown"
   - A Markdown box with a preview rendered by the server (`POST /preview`), and a draft saved in the browser
   - Submit, which rejects an empty answer
-  - After submitting, the answer can be viewed, changed and submitted again; every version is kept
+  - After submitting, the answer can be viewed, changed and submitted again; every version is kept. Submitting the same text again adds no version
 
-Markdown rendering supports what Obsidian users commonly paste: tables, task lists, strikethrough, single line breaks and math (`$...$`, `$$...$$`). Raw HTML is shown as text, never executed. One renderer on the server serves the kid page, the preview and the admin page. Callouts (`> [!note]`) show as plain blockquotes in v1.
+Markdown rendering supports what Obsidian users commonly paste: tables, task lists, strikethrough, single line breaks and math (`$...$`, `$$...$$`). A `$` opens math by pandoc's rule: a non-space character follows the opening `$`, a non-space character precedes the closing one, and no digit follows it. `$5 and $10` stays text. Raw HTML is shown as text, never executed. One renderer on the server serves the kid page, the preview and the admin page. Callouts (`> [!note]`) show as plain blockquotes in v1.
 
 ### Admin pages (password)
 
@@ -177,28 +183,33 @@ SQLite, one file:
 - **events**: exercise id, kind (`reminded`, `snoozed`, `started`), time
 - **checkins_seen**: times the reminder app contacted the server
 
-Store times in UTC and convert them for display.
+Store times as Unix seconds, UTC, and convert them for display.
 
 ### API
 
 | Method and path | Access | Purpose |
 |---|---|---|
 | `GET /api/today` | open | Settings, server time, and today's exercises with status and question; records "last seen" |
-| `POST /api/events` | open | `reminded`, `snoozed`, `started` |
+| `POST /api/events` | open | `reminded`, `snoozed`, `started`, for a list of today's exercises |
 | `POST /preview` | open | Renders Markdown for the answer preview |
 | `POST /api/publish` | token | Create or update a day |
 | `DELETE /api/exercises/<id>` | token | Remove an exercise without submissions |
-| `GET /api/submissions.zip` | token | Download submissions |
+| `GET /api/submissions.zip` | token | Download submissions, all or `?since=DATE`, laid out as `efl pull` writes them (section 6) |
 
-Kid pages are rendered on the server and never call `/api/today`, so every call to it counts as "last seen".
+Kid pages are rendered on the server and never call `/api/today`, so every call to it without the token counts as "last seen".
+
+- Token routes take `Authorization: Bearer <token>`.
+- `POST /api/publish` takes `{"date": …, "files": [{"name": …, "content": …}]}`. It answers with the ids created, updated, unchanged and those on the server that the request lacks. On any problem it stores nothing and answers with every problem as file, field and message.
+- `POST /api/events` takes `{"kind": …, "exercise_ids": […]}` and stamps the server's time. An exercise of another day is "not found", like an unknown one.
 
 ### Security
 
 - HTTPS only. The name resolves to the server's local address, so the site can't be reached from the internet.
 - Store the admin password hashed. Slow down repeated wrong logins for everyone at once: every request arrives from Dokku's proxy, so the client address says nothing.
-- Password hash, API token and session key are Dokku config values, never in the repo.
+- Password hash, API token and session key are Dokku config values, never in the repo. The server refuses to start without `EFL_API_TOKEN`.
 - Session cookies: `Secure`, `HttpOnly`, `SameSite=Lax`.
 - Serve all fonts, scripts and styles locally. That includes KaTeX and the mockup's font (Schibsted Grotesk, which the mockup loads from Google Fonts).
+- Every response carries `Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'`. KaTeX sets inline styles. The header backs up the renderer's escaping and stops remote images in answers.
 - Cap request bodies at 200 KB.
 - The kid has root on their own computer, so **don't log in as admin from it**, and never put the API token or this repo there.
 - Anyone on the home network can submit as the kid. Accepted.
@@ -213,13 +224,14 @@ Go, built as one binary, running in a container on Dokku.
 - `import _ "time/tzdata"`: a minimal image has no timezone database
 - The server listens on `$PORT`, default 5000
 - No front-end build step
-- Settings and secrets come from environment variables; the database sits on mounted storage
+- Settings and secrets come from environment variables; the database sits on mounted storage, at `EFL_DB`, default `/data/easyfunlearning.db`
 
 Markdown uses `goldmark`. Checked 2026-12-28 against v1.8.8:
 
 - `extension.GFM` and `html.WithHardWraps()` cover tables, task lists, strikethrough and single line breaks.
 - By default goldmark drops raw HTML: `a<b>c` renders as `ac`, which loses part of an answer. Build the parser without its two raw-HTML parsers; tags then come out as escaped text.
 - Math needs a small extension in this repo that keeps `$...$` and `$$...$$` away from emphasis parsing and escapes their content. KaTeX typesets it in the browser.
+- A link with `javascript:` or `data:` comes out with an empty `href`. A remote image comes out as `<img>`; the Content-Security-Policy header stops the request (checked 2026-12-29).
 - **Don't use `github.com/litao91/goldmark-mathjax` as is.** It writes math content unescaped, so `$<script>...</script>$` in an answer would run on the admin page.
 
 ### Deployment
@@ -323,7 +335,7 @@ easyfunlearning/
   cmd/
     easyfunlearning/   the server
     efl/               authoring CLI
-  internal/            shared: exercise format, status rules, storage, web
+  internal/            settings, store, exercise (format, status rules), render, web
   exercises/           YYYY-MM-DD/<id>.md
   submissions/         downloaded, ignored by git
   reminder/            KDE app in Python, installer, systemd user unit, tests
