@@ -35,7 +35,7 @@ class Reminder:
             settings = today["settings"]
             self._snooze_time, self._working_time = (
                 timedelta(minutes=settings["snooze_minutes"]), timedelta(minutes=settings["working_minutes"]))
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError, OverflowError):
             log.exception("unusable answer from /api/today")
             return []
 

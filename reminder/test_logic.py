@@ -145,12 +145,14 @@ class ReminderTest(unittest.TestCase):
         del no_title["exercises"][0]["title"]
         bad_time = answer(exercise("b", "due_now", "25:00"))
         text_snooze = answer(exercise("b", "due_now"), snooze_minutes="5")
+        huge_snooze = answer(exercise("b", "due_now"), snooze_minutes=10**13)
+        huge_late = answer(exercise("b", "due_now"), late_after_minutes=10**13)
         text_working = answer(exercise("b", "due_now"), working_minutes="30")
 
         def check():
             before = self.reminder.popup
-            for bad in (no_exercises, no_minutes, no_title, bad_time, text_snooze, text_working,
-                        [], {"exercises": None}):
+            for bad in (no_exercises, no_minutes, no_title, bad_time, text_snooze, huge_snooze,
+                        huge_late, text_working, [], {"exercises": None}):
                 with self.subTest(bad=bad), self.assertLogs("logic", "ERROR"):
                     self.assertEqual(self.reminder.on_today(bad), [])
                 self.assertEqual(self.reminder.popup, before)
@@ -169,7 +171,3 @@ class ReminderTest(unittest.TestCase):
         self.assertEqual(self.reminder.snooze(), [])
         self.poll(exercise("b", "due_now"))
         self.assertOpen()
-
-
-if __name__ == "__main__":
-    unittest.main()
