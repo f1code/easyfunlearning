@@ -8,7 +8,11 @@ import (
 )
 
 func from(env map[string]string) (Settings, error) {
-	full := map[string]string{"EFL_API_TOKEN": "s3cret"}
+	full := map[string]string{
+		"EFL_API_TOKEN":   "s3cret",
+		"EFL_ADMIN_HASH":  "pbkdf2-sha256:1:" + strings.Repeat("A", 22) + ":" + strings.Repeat("A", 43),
+		"EFL_SESSION_KEY": strings.Repeat("k", 32),
+	}
 	for k, v := range env {
 		full[k] = v
 	}
@@ -27,7 +31,7 @@ func TestDefaultsAndJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The exact JSON also proves that token, database path and port stay out.
+	// The exact JSON also proves that secrets, database path and port stay out.
 	want := `{"timezone":"Europe/Brussels","checkins":["10:00","13:00","16:00"],"late_after_minutes":60,"missing_after":"19:00","snooze_minutes":5,"working_minutes":30}`
 	if string(got) != want {
 		t.Errorf("got  %s\nwant %s", got, want)
@@ -63,6 +67,10 @@ func TestRefused(t *testing.T) {
 		{"EFL_SNOOZE_MINUTES", "-1"},
 		{"EFL_WORKING_MINUTES", "half"},
 		{"EFL_API_TOKEN", ""},
+		{"EFL_ADMIN_HASH", ""},
+		{"EFL_ADMIN_HASH", "open sesame"},
+		{"EFL_SESSION_KEY", ""},
+		{"EFL_SESSION_KEY", strings.Repeat("k", 31)},
 	} {
 		t.Run(c.name+"="+c.value, func(t *testing.T) {
 			_, err := from(map[string]string{c.name: c.value})

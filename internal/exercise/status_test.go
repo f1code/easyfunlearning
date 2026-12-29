@@ -1,6 +1,7 @@
 package exercise
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -9,10 +10,11 @@ import (
 
 func defaults(t *testing.T) settings.Settings {
 	s, err := settings.FromEnv(func(k string) string {
-		if k == "EFL_API_TOKEN" {
-			return "x"
-		}
-		return ""
+		return map[string]string{
+			"EFL_API_TOKEN":   "x",
+			"EFL_ADMIN_HASH":  "pbkdf2-sha256:1:" + strings.Repeat("A", 22) + ":" + strings.Repeat("A", 43),
+			"EFL_SESSION_KEY": "0123456789abcdef0123456789abcdef",
+		}[k]
 	})
 	if err != nil {
 		t.Fatal(err)

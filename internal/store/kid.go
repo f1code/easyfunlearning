@@ -16,10 +16,26 @@ type KidExercise struct {
 	FirstSubmitted time.Time // zero without submission
 }
 
+const kidColumns = `id, date, title, subject, checkin, minutes, body, first_published_at,
+	coalesce((SELECT submitted_at FROM submissions WHERE exercise_id = id AND version = 1), 0)`
+
+// scan reads kidColumns, then any more columns into extra.
+func (e *KidExercise) scan(scan func(...any) error, extra ...any) error {
+	var published, submitted int64
+	if err := scan(append([]any{&e.ID, &e.Date, &e.Title, &e.Subject, &e.Checkin, &e.Minutes, &e.Body,
+		&published, &submitted}, extra...)...); err != nil {
+		return err
+	}
+	e.FirstPublished = time.Unix(published, 0)
+	if submitted != 0 {
+		e.FirstSubmitted = time.Unix(submitted, 0)
+	}
+	return nil
+}
+
 // KidExercises returns the exercises of one day, ordered by check-in and id.
 func (s *Store) KidExercises(date string) ([]KidExercise, error) {
-	rows, err := s.db.Query(`SELECT id, date, title, subject, checkin, minutes, body, first_published_at,
-			coalesce((SELECT submitted_at FROM submissions WHERE exercise_id = id AND version = 1), 0)
+	rows, err := s.db.Query(`SELECT `+kidColumns+`
 		FROM exercises WHERE date = ? ORDER BY checkin, id`, date)
 	if err != nil {
 		return nil, err
@@ -28,14 +44,8 @@ func (s *Store) KidExercises(date string) ([]KidExercise, error) {
 	var day []KidExercise
 	for rows.Next() {
 		var e KidExercise
-		var published, submitted int64
-		if err := rows.Scan(&e.ID, &e.Date, &e.Title, &e.Subject, &e.Checkin, &e.Minutes, &e.Body,
-			&published, &submitted); err != nil {
+		if err := e.scan(rows.Scan); err != nil {
 			return nil, err
-		}
-		e.FirstPublished = time.Unix(published, 0)
-		if submitted != 0 {
-			e.FirstSubmitted = time.Unix(submitted, 0)
 		}
 		day = append(day, e)
 	}

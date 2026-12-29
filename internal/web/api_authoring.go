@@ -146,18 +146,7 @@ func submissionsZip(subs []store.Submission, cfg settings.Settings) ([]byte, err
 		if i+1 < len(subs) && subs[i+1].ExerciseID == s.ExerciseID {
 			name = fmt.Sprintf("%s/%s.v%d.md", s.Date, s.ExerciseID, s.Version)
 		}
-		due := exercise.DueAt(s.Date, s.Checkin, s.FirstPublished, cfg)
-		front, err := yaml.Marshal(struct {
-			ID          string          `yaml:"id"`
-			Title       string          `yaml:"title"`
-			Subject     string          `yaml:"subject"`
-			Checkin     string          `yaml:"checkin"`
-			Version     int             `yaml:"version"`
-			SubmittedAt string          `yaml:"submitted_at"`
-			Status      exercise.Status `yaml:"status"`
-		}{s.ExerciseID, s.Title, s.Subject, s.Checkin, s.Version,
-			s.SubmittedAt.In(cfg.Location).Format(time.RFC3339),
-			exercise.StatusOf(s.Date, due, first, s.SubmittedAt, cfg)})
+		data, err := submissionFile(s, first, cfg)
 		if err != nil {
 			return nil, err
 		}
@@ -165,7 +154,7 @@ func submissionsZip(subs []store.Submission, cfg settings.Settings) ([]byte, err
 		if err != nil {
 			return nil, err
 		}
-		if _, err := fmt.Fprintf(f, "---\n%s---\n\n## Question\n\n%s\n\n## Answer\n\n%s\n", front, s.Question, s.Answer); err != nil {
+		if _, err := f.Write(data); err != nil {
 			return nil, err
 		}
 	}
@@ -173,4 +162,24 @@ func submissionsZip(subs []store.Submission, cfg settings.Settings) ([]byte, err
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// submissionFile returns one version as Markdown. first is the time of version 1.
+func submissionFile(s store.Submission, first time.Time, cfg settings.Settings) ([]byte, error) {
+	due := exercise.DueAt(s.Date, s.Checkin, s.FirstPublished, cfg)
+	front, err := yaml.Marshal(struct {
+		ID          string          `yaml:"id"`
+		Title       string          `yaml:"title"`
+		Subject     string          `yaml:"subject"`
+		Checkin     string          `yaml:"checkin"`
+		Version     int             `yaml:"version"`
+		SubmittedAt string          `yaml:"submitted_at"`
+		Status      exercise.Status `yaml:"status"`
+	}{s.ExerciseID, s.Title, s.Subject, s.Checkin, s.Version,
+		s.SubmittedAt.In(cfg.Location).Format(time.RFC3339),
+		exercise.StatusOf(s.Date, due, first, s.SubmittedAt, cfg)})
+	if err != nil {
+		return nil, err
+	}
+	return fmt.Appendf(nil, "---\n%s---\n\n## Question\n\n%s\n\n## Answer\n\n%s\n", front, s.Question, s.Answer), nil
 }

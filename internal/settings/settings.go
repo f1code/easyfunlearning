@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/f1code/easyfunlearning/internal/password"
 )
 
 // Settings marshals to what the open API may show; everything else is json:"-".
@@ -23,6 +25,9 @@ type Settings struct {
 	DBPath   string         `json:"-"`
 	APIToken string         `json:"-"`
 	Port     string         `json:"-"`
+
+	AdminHash  password.Hash `json:"-"`
+	SessionKey string        `json:"-"`
 }
 
 // FromEnv treats an optional variable that is set but empty as unset.
@@ -56,6 +61,7 @@ func FromEnv(getenv func(string) string) (Settings, error) {
 		DBPath:           get("EFL_DB", "/data/easyfunlearning.db"),
 		APIToken:         getenv("EFL_API_TOKEN"),
 		Port:             get("PORT", "5000"),
+		SessionKey:       getenv("EFL_SESSION_KEY"),
 	}
 
 	var err error
@@ -66,6 +72,12 @@ func FromEnv(getenv func(string) string) (Settings, error) {
 	}
 	if s.APIToken == "" {
 		fail("EFL_API_TOKEN", errors.New("required"))
+	}
+	if s.AdminHash, err = password.Parse(getenv("EFL_ADMIN_HASH")); err != nil {
+		fail("EFL_ADMIN_HASH", err)
+	}
+	if len(s.SessionKey) < 32 {
+		fail("EFL_SESSION_KEY", errors.New("required, 32 characters or more"))
 	}
 	missing, err := minuteOfDay(s.MissingAfter)
 	if err != nil {

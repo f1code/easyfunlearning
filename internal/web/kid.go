@@ -143,19 +143,25 @@ func todaysExercise(w http.ResponseWriter, r *http.Request, st *store.Store, now
 
 func showExercise(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *store.Store, now time.Time,
 	e store.KidExercise, code int, problem string) {
-	versions, err := st.Versions(e.ID)
+	versions, err := localVersions(st, e.ID, cfg.Location)
 	if err != nil {
 		serverError(w, r, err)
 		return
-	}
-	for i := range versions {
-		versions[i].SubmittedAt = versions[i].SubmittedAt.In(cfg.Location)
 	}
 	data := map[string]any{"Exercise": newKidRow(e, now, cfg), "Problem": problem, "Answer": ""}
 	if len(versions) > 0 {
 		data["Answer"], data["Earlier"] = versions[0].Answer, versions[1:]
 	}
 	writePage(w, r, code, exercisePage, data)
+}
+
+// localVersions is store.Versions with times in loc.
+func localVersions(st *store.Store, id string, loc *time.Location) ([]store.Version, error) {
+	versions, err := st.Versions(id)
+	for i := range versions {
+		versions[i].SubmittedAt = versions[i].SubmittedAt.In(loc)
+	}
+	return versions, err
 }
 
 func submit(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *store.Store, now time.Time) {

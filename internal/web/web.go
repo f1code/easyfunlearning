@@ -21,6 +21,7 @@ func New(cfg settings.Settings, st *store.Store, now func() time.Time) http.Hand
 	kidRoutes(mux, cfg, st, now)
 	authoringRoutes(mux, cfg, st, now)
 	reminderRoutes(mux, cfg, st, now)
+	adminRoutes(mux, cfg, st, now)
 	limited := http.MaxBytesHandler(mux, maxBody)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", csp)

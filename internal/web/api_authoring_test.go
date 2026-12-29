@@ -38,10 +38,11 @@ type site struct {
 func newSite(t *testing.T, now string) *site {
 	t.Helper()
 	cfg, err := settings.FromEnv(func(k string) string {
-		if k == "EFL_API_TOKEN" {
-			return "s3cret"
-		}
-		return ""
+		return map[string]string{
+			"EFL_API_TOKEN":   "s3cret",
+			"EFL_ADMIN_HASH":  adminHash,
+			"EFL_SESSION_KEY": sessionKey,
+		}[k]
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -280,9 +281,8 @@ func TestDelete(t *testing.T) {
 	s.wantCode(s.do("DELETE", "/api/exercises/a", ""), 404)
 }
 
-func (s *site) unzip(path string) map[string]string {
+func (s *site) unzip(w *httptest.ResponseRecorder) map[string]string {
 	s.t.Helper()
-	w := s.do("GET", path, "")
 	s.wantCode(w, 200)
 	zr, err := zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
 	if err != nil {
@@ -305,7 +305,7 @@ func (s *site) unzip(path string) map[string]string {
 
 func TestSubmissionsZip(t *testing.T) {
 	s := newSite(t, today+" 09:00")
-	if got := s.unzip("/api/submissions.zip"); len(got) != 0 {
+	if got := s.unzip(s.do("GET", "/api/submissions.zip", "")); len(got) != 0 {
 		t.Errorf("no submissions: got %v", got)
 	}
 	s.wantCode(s.publish(today, file("a", "10:00"), file("b", "10:00"), file("unanswered", "10:00")), 200)
@@ -318,7 +318,7 @@ func TestSubmissionsZip(t *testing.T) {
 	s.at(tomorrow + " 09:00")
 	s.submit("c", "next day")
 
-	all := s.unzip("/api/submissions.zip")
+	all := s.unzip(s.do("GET", "/api/submissions.zip", ""))
 	names := slices.Sorted(maps.Keys(all))
 	if !slices.Equal(names, []string{today + "/a.md", today + "/a.v1.md", today + "/b.md", tomorrow + "/c.md"}) {
 		t.Errorf("entries: %q", names)
@@ -357,7 +357,7 @@ second
 		}
 	}
 
-	since := slices.Collect(maps.Keys(s.unzip("/api/submissions.zip?since=" + tomorrow)))
+	since := slices.Collect(maps.Keys(s.unzip(s.do("GET", "/api/submissions.zip?since="+tomorrow, ""))))
 	if !slices.Equal(since, []string{tomorrow + "/c.md"}) {
 		t.Errorf("since %s: %q", tomorrow, since)
 	}

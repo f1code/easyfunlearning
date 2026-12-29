@@ -1,0 +1,59 @@
+{{define "title"}}{{.Day.Format "Monday 2 January 2006"}}{{end}}
+{{define "head"}}{{end}}
+{{define "main"}}
+<main class="day">
+<header>
+<div>
+<h1>{{.Day.Format "Monday 2 January 2006"}}</h1>
+{{if .Rows}}<p class="muted">{{.Submitted}} of {{len .Rows}} submitted{{if .Missing}}, {{.Missing}} missing{{end}}</p>{{end}}
+</div>
+<div class="actions">
+{{if .Previous}}<a class="button" href="/admin?date={{.Previous}}">Previous day</a>{{end}}
+{{if .Next}}<a class="button" href="/admin?date={{.Next}}">Next day</a>{{end}}
+{{if not .IsToday}}<a class="button" href="/admin">Today</a>{{end}}
+{{if .Submitted}}<a class="button primary" href="/admin/submissions.zip?date={{.Day.Format "2006-01-02"}}">Download the day</a>{{end}}
+<a class="button" href="/admin/submissions.zip">Download everything</a>
+<form method="post" action="/admin/logout">
+<button class="button">Log out</button>
+</form>
+</div>
+</header>
+{{if .Rows}}
+<div class="scroll" tabindex="0" role="region" aria-label="Exercises">
+<table>
+<thead>
+<tr>
+<th scope="col">Check-in</th>
+<th scope="col">Work</th>
+<th scope="col">First reminder <small>reported by the kid's computer</small></th>
+<th scope="col" class="number">Snoozes <small>reported by the kid's computer</small></th>
+<th scope="col">Submitted</th>
+<th scope="col">Status</th>
+</tr>
+</thead>
+<tbody>
+{{range .Rows}}
+<tr>
+<td>{{.Checkin}}{{if ne (.Due.Format "15:04") .Checkin}} <small>due {{.Due.Format "15:04"}}</small>{{end}}</td>
+<th scope="row"><a href="/admin/e/{{.ID}}">{{.Title}}</a> <small>{{.Subject}}, {{.Minutes}} min</small></th>
+<td>{{if .FirstReminded.IsZero}}None{{else}}{{.FirstReminded.Format "15:04"}}{{end}}</td>
+<td class="number">{{.Snoozed}}</td>
+<td>{{if .Done}}{{.SubmittedAt.Format "15:04"}}{{else}}Not yet{{end}}</td>
+<td><span class="badge {{.Status}}">{{.ParentStatus}}</span></td>
+</tr>
+{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p>Nothing published for this day.</p>
+{{end}}
+{{if .SeenLines}}
+<section>
+<h2>Reminder app <small>reported by the kid's computer</small></h2>
+{{range .SeenLines}}<p>{{.}}</p>
+{{end}}
+</section>
+{{end}}
+</main>
+{{end}}

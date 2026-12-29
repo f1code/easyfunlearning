@@ -149,10 +149,24 @@ type Submission struct {
 // Submissions returns every version for exercises dated since or later, ordered
 // by date, exercise and version. An empty since returns all.
 func (s *Store) Submissions(since string) ([]Submission, error) {
+	return s.submissions("e.date >= ?", since)
+}
+
+// SubmissionsOn is Submissions for one day.
+func (s *Store) SubmissionsOn(date string) ([]Submission, error) {
+	return s.submissions("e.date = ?", date)
+}
+
+// SubmissionsOf is Submissions for one exercise.
+func (s *Store) SubmissionsOf(exerciseID string) ([]Submission, error) {
+	return s.submissions("e.id = ?", exerciseID)
+}
+
+func (s *Store) submissions(where, arg string) ([]Submission, error) {
 	rows, err := s.db.Query(`SELECT e.id, e.date, e.title, e.subject, e.checkin, e.first_published_at,
 			s.version, s.answer, s.question, s.submitted_at
 		FROM submissions s JOIN exercises e ON e.id = s.exercise_id
-		WHERE e.date >= ? ORDER BY e.date, e.id, s.version`, since)
+		WHERE `+where+` ORDER BY e.date, e.id, s.version`, arg)
 	if err != nil {
 		return nil, err
 	}

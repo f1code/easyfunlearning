@@ -1,0 +1,13 @@
+{{define "title"}}Admin login{{end}}
+{{define "head"}}{{end}}
+{{define "main"}}
+<main class="login">
+<h1>Admin login</h1>
+<form method="post" action="/admin/login">
+<label for="password">Password</label>
+{{if .Problem}}<p id="problem" class="notice problem" role="alert">{{.Problem}}</p>{{end}}
+<input id="password" name="password" type="password" autocomplete="current-password" required autofocus{{if .Wrong}} aria-invalid="true"{{end}}{{if .Problem}} aria-describedby="problem"{{end}}>
+<button class="button primary">Log in</button>
+</form>
+</main>
+{{end}}

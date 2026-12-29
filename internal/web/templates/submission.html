@@ -1,0 +1,53 @@
+{{define "title"}}{{.Title}}{{end}}
+{{define "head"}}<link rel="stylesheet" href="/static/katex/katex.min.css">
+<script defer src="/static/katex/katex.min.js"></script>
+<script defer src="/static/math.js"></script>{{end}}
+{{/* The parser drops the first newline in a pre. */ -}}
+{{define "raw"}}<details>
+<summary>Raw Markdown</summary>
+<pre class="raw">
+{{.}}</pre>
+</details>{{end}}
+{{define "main"}}
+<main class="exercise">
+<a class="back" href="/admin?date={{.Date}}">Back to the day</a>
+<header>
+<div>
+<h1>{{.Title}}</h1>
+<p class="muted">{{.Subject}}, {{.Due.Format "Monday 2 January 2006"}}, check-in {{.Checkin}}</p>
+</div>
+<div class="actions">
+<span class="badge {{.Status}}">{{.ParentStatus}}</span>
+{{if .Versions}}<a class="button" href="/admin/e/{{.ID}}/download">Download .md</a>{{end}}
+</div>
+</header>
+<div class="columns">
+<section class="answer">
+<h2>Answer</h2>
+{{if .Versions}}{{with index .Versions 0}}
+<div class="markdown">{{markdown .Answer}}</div>
+{{template "raw" .Answer}}
+{{end}}{{else}}<p>Not submitted.</p>{{end}}
+</section>
+{{if .ParentNotes}}
+<section class="notes">
+<h2>Your notes, hidden from your kid</h2>
+<div class="markdown">{{markdown .ParentNotes}}</div>
+</section>
+{{end}}
+<section class="more">
+<details>
+<summary>Question</summary>
+<div class="markdown">{{markdown .Body}}</div>
+</details>
+{{if .Versions}}{{range slice .Versions 1}}
+<details>
+<summary>Version {{.Number}}, submitted at {{.SubmittedAt.Format "15:04"}}</summary>
+<div class="markdown">{{markdown .Answer}}</div>
+{{template "raw" .Answer}}
+</details>
+{{end}}{{end}}
+</section>
+</div>
+</main>
+{{end}}

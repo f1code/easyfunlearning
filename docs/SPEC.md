@@ -168,11 +168,16 @@ Markdown rendering supports what Obsidian users commonly paste: tables, task lis
 
 ### Admin pages (password)
 
-- **Day** (`/admin`, opens on today; previous and next day): a table of check-in, work, first reminder, snoozes, submitted and status.
-- The time the reminder app was last seen, and gaps longer than 10 minutes. Word it neutrally: "closed, or the computer was off".
-- First reminder, snoozes and last seen carry the label "reported by the kid's computer" (section 1).
-- **Submission**: rendered answer, raw Markdown, `parent_notes` and earlier versions.
-- **Download**: one submission as `.md`, or a day or everything as a zip.
+- **Day** (`/admin` shows today, `/admin?date=YYYY-MM-DD` any day; a malformed date answers 400): how many are submitted and missing, and a table by check-in, then id.
+  - Columns: check-in, with the due time if publishing came later; work; first reminder; snoozes; first submission; status in the parent's wording (section 4). `started` events don't show.
+  - "Previous day" and "Next day" go to the nearest day with exercises. The page doesn't reload itself.
+  - The work links to its submission page. "Download the day" shows when the day has a submission; "Download everything" always.
+- Under the table, for today and past days: when the reminder app was first and last seen that day, midnight to midnight, and each gap longer than 10 minutes between two contacts. Today also counts the time since the last contact; a past day says nothing about the time after it. Word it neutrally: "closed, or the computer was off".
+- First reminder, snoozes and the lines about the reminder app carry the label "reported by the kid's computer" (section 1).
+- **Submission** (`/admin/e/<id>`, any date): status in the parent's wording, the latest answer rendered and as raw Markdown, `parent_notes`, the question, and earlier versions, newest first. Without a submission: "Not submitted."
+- **Download**: files and zip layout as `efl pull` writes them (section 6), so without `parent_notes`.
+  - `/admin/e/<id>/download`: the latest version as `<id>.md`; 404 without a submission
+  - `/admin/submissions.zip`: everything, as `submissions.zip`; with `?date=YYYY-MM-DD` that day's, as `submissions-<date>.zip`. A malformed date answers 400; nothing submitted gives an empty zip.
 
 ### Data
 
@@ -205,9 +210,11 @@ Kid pages are rendered on the server and never call `/api/today`, so every call 
 ### Security
 
 - HTTPS only. The name resolves to the server's local address, so the site can't be reached from the internet.
-- Store the admin password hashed. Slow down repeated wrong logins for everyone at once: every request arrives from Dokku's proxy, so the client address says nothing.
-- Password hash, API token and session key are Dokku config values, never in the repo. The server refuses to start without `EFL_API_TOKEN`.
-- Session cookies: `Secure`, `HttpOnly`, `SameSite=Lax`.
+- Store the admin password hashed: PBKDF2-HMAC-SHA256, 600 000 rounds, written `pbkdf2-sha256:<rounds>:<salt>:<key>` with salt and key in base64url. `easyfunlearning hash-password` makes the hash from a line on stdin.
+- Slow down repeated wrong logins for everyone at once: every request arrives from Dokku's proxy, so the client address says nothing. The nth wrong password in a row refuses all logins for 2^(n-1) seconds, 60 at most. A refused login answers 429 with `Retry-After`; the password goes unchecked. A right password returns the count to 0. So does a restart, which needs Dokku access: accepted. Anyone on the home network can keep logins refused: accepted, the parent sees it.
+- Password hash, API token and session key are Dokku config values, never in the repo. The server refuses to start without `EFL_API_TOKEN`, a well-formed `EFL_ADMIN_HASH` and an `EFL_SESSION_KEY` of 32 characters or more.
+- Session cookie `efl_session`: `Path=/admin`, `Secure`, `HttpOnly`, `SameSite=Lax`, 30 days from login; use does not extend it. It holds its expiry and an HMAC-SHA256 of it under `EFL_SESSION_KEY`. The server stores no sessions: logout clears the cookie in that browser only, and a copied cookie stays valid until it expires. A new `EFL_SESSION_KEY` ends every session.
+- Every `/admin` route except `/admin/login` needs the session. No CSRF token: `SameSite=Lax` keeps the cookie off cross-site POSTs, and admin routes other than login and logout are GETs that change nothing.
 - Serve all fonts, scripts and styles locally. That includes KaTeX and the mockup's font (Schibsted Grotesk, which the mockup loads from Google Fonts).
 - Every response carries `Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'`. KaTeX sets inline styles. The header backs up the renderer's escaping and stops remote images in answers.
 - Cap request bodies at 200 KB.
@@ -253,7 +260,7 @@ dokku apps:create easyfunlearning
 dokku storage:create easyfunlearning-data --chown herokuish
 dokku storage:mount easyfunlearning easyfunlearning-data --container-dir /data
 dokku domains:set easyfunlearning easyfunlearning.f1code.com
-dokku config:set --no-restart easyfunlearning EFL_API_TOKEN=<token>
+dokku config:set --no-restart easyfunlearning EFL_API_TOKEN=<token> EFL_ADMIN_HASH=<hash> EFL_SESSION_KEY=<key>
 dokku git:set easyfunlearning deploy-branch main
 dokku ports:set easyfunlearning http:8080:5000      # temporary, until the certificate exists
 
@@ -271,7 +278,14 @@ dokku proxy:build-config easyfunlearning
 curl -I https://easyfunlearning.f1code.com
 ```
 
-`config:set` prints the values it sets, and `letsencrypt:report` prints the Route 53 secret: keep both off shared screens. The admin step adds `EFL_ADMIN_HASH` and `EFL_SESSION_KEY`.
+`config:set` prints the values it sets, and `letsencrypt:report` prints the Route 53 secret: keep both off shared screens.
+
+Make the two admin values on the Mac, in the repo root:
+
+```bash
+read -rs p && printf %s "$p" | go run ./cmd/easyfunlearning hash-password; unset p   # EFL_ADMIN_HASH; type the password, then Enter
+openssl rand -hex 32                                                                 # EFL_SESSION_KEY
+```
 
 Renewal needs the plugin's cron job: `dokku letsencrypt:cron-job` reports it, `--add` installs it.
 
@@ -339,7 +353,7 @@ easyfunlearning/
   cmd/
     easyfunlearning/   the server
     efl/               authoring CLI
-  internal/            settings, store, exercise (format, status rules), render, web
+  internal/            settings, password, store, exercise (format, status rules), render, web
   exercises/           YYYY-MM-DD/<id>.md
   submissions/         downloaded, ignored by git
   reminder/            KDE app in Python, installer, systemd user unit, tests

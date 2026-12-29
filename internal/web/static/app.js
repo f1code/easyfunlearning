@@ -1,11 +1,5 @@
 'use strict';
 
-function typeset(root) {
-  for (const el of root.querySelectorAll('.math')) {
-    katex.render(el.textContent, el, { displayMode: el.classList.contains('display'), throwOnError: false });
-  }
-}
-
 const copy = document.getElementById('copy');
 const copyLabel = copy.textContent;
 copy.addEventListener('click', async () => {
@@ -58,6 +52,3 @@ toggle.addEventListener('click', async () => {
   preview.hidden = false;
   toggle.textContent = 'Edit';
 });
-
-// Last, so that drafts work even if KaTeX didn't load.
-typeset(document);
