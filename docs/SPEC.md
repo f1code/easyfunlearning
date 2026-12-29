@@ -342,7 +342,34 @@ The app measures snooze and quiet time on the computer's own clock, and time asl
 - Fallbacks if the rule fails with some game, neither tested: a layer-shell surface with `KeyboardInteractivityNone` (QML module `org.kde.layershell`), then a critical notification (`notify-send -u critical`).
 - Provide `--test` (show the popup now, log nothing) and `--list-screens`.
 
-Target Plasma 6 on Wayland; Plasma 6.8 removed the X11 session. The installer should check `$XDG_SESSION_TYPE` and warn if it isn't `wayland`.
+Target Plasma 6 on Wayland; Plasma 6.8 removed the X11 session.
+
+### Installer
+
+Copy `install.py`, `reminder.py` and `logic.py` to one folder on the kid's computer; the repo stays off it (section 7, "Security"). As the kid's user, without `sudo`:
+
+```bash
+python install.py [--url URL] [--screen NAME]
+```
+
+It stops at the first command that fails. A second run overwrites everything, so it also updates the app or the config. Steps:
+
+1. Stop if PySide6 is missing, before writing anything
+2. Warn if `$XDG_SESSION_TYPE` isn't `wayland`
+3. Copy the app to `~/.local/share/easyfunlearning-reminder/`
+4. Write `~/.config/easyfunlearning/reminder.toml` from the arguments: `url`, default `https://easyfunlearning.f1code.com`, and `screen` if given
+5. Write the KWin rule, or print the System Settings steps
+6. Write `~/.config/systemd/user/easyfunlearning-reminder.service`, enable and restart it. It starts and stops with the graphical session
+7. Print the test command and the log command, `journalctl --user -u easyfunlearning-reminder`
+
+To uninstall, delete the rule in System Settings > Window Management > Window Rules. If it isn't listed there, delete the group `[easyfunlearning-reminder]` from `~/.config/kwinrulesrc`. Then:
+
+```bash
+systemctl --user disable --now easyfunlearning-reminder
+rm ~/.config/systemd/user/easyfunlearning-reminder.service
+systemctl --user daemon-reload
+rm -r ~/.local/share/easyfunlearning-reminder ~/.config/easyfunlearning
+```
 
 ## 9. Repo layout
 
