@@ -124,7 +124,11 @@ Rewrite each sentence in the passé composé.
 
 ### Commands
 
-A small Go CLI in this repo, sharing its parsing and validation code with the server. Server URL and API token are in `.env` in the repo root, ignored by git: `EFL_URL` and `EFL_API_TOKEN`.
+A small Go CLI in this repo, sharing its parsing and validation code with the server. Server URL and API token are in `.env` in the repo root, ignored by git: `EFL_URL` and `EFL_API_TOKEN`. An environment variable of the same name wins over `.env`.
+
+Run `go run ./cmd/efl <command>` from the repo root.
+
+`EFL_URL` must start with `https://`. `http://` passes for `localhost` and `127.0.0.1` only: port 80 on the server belongs to Home Assistant, which would receive the token. For the same reason `efl` follows no redirect.
 
 | Command | Does |
 |---|---|
@@ -133,14 +137,16 @@ A small Go CLI in this repo, sharing its parsing and validation code with the se
 | `efl remove ID` | Removes an exercise that has no submissions |
 | `efl pull [--since DATE]` | Downloads submissions to `submissions/` |
 
+- `check` without DATE validates today's folder and every later one, by the server's date. Its first line always shows server time, timezone, check-ins, late-after and missing-after. It misses problems that need stored data; `publish` reports those.
 - `publish` never deletes. If the server has exercises for that day that are missing locally, it lists them.
 - An exercise that has been submitted can't be changed or removed.
+- `remove` leaves the local file and names it: the next `publish` of that day would create the exercise again.
 - The server validates again on publish and never relies on the CLI's check.
 - Publishing is all or nothing: one invalid file means nothing from that day is published.
 - `publish` rejects new work for today whose due time + `late_after_minutes` would fall after `missing_after`. Too late for today; use another day.
 - `publish` rejects a date before today.
 - `efl` sends the API token with every call. `GET /api/today` with the token records no "last seen", so `efl check` never counts as the reminder.
-- `efl pull` writes `submissions/YYYY-MM-DD/<id>.md` for the latest version and `<id>.v<N>.md` for each earlier one. Each file has front matter (id, title, subject, check-in, version, submitted time, status code), then the question as it was, then the answer.
+- `efl pull` writes `submissions/YYYY-MM-DD/<id>.md` for the latest version and `<id>.v<N>.md` for each earlier one. Each file has front matter (id, title, subject, check-in, version, submitted time, status code), then the question as it was, then the answer. It overwrites existing files and deletes none.
 
 ### `CLAUDE.md`
 
