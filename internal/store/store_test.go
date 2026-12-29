@@ -80,3 +80,17 @@ func TestDeleteExercise(t *testing.T) {
 		t.Errorf("%d events left after deleting their exercise", n)
 	}
 }
+
+// SQLite ignores a misspelled pragma without an error.
+func TestPragmas(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "efl.db"))
+	for pragma, want := range map[string]string{"journal_mode": "wal", "busy_timeout": "5000"} {
+		var got string
+		if err := s.db.QueryRow("PRAGMA " + pragma).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s = %s, want %s", pragma, got, want)
+		}
+	}
+}
