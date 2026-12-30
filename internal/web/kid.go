@@ -15,6 +15,7 @@ import (
 	"github.com/f1code/easyfunlearning/internal/render"
 	"github.com/f1code/easyfunlearning/internal/settings"
 	"github.com/f1code/easyfunlearning/internal/store"
+	"github.com/f1code/easyfunlearning/reminder"
 )
 
 // Two variables, so that /static/ can't reach the templates.
@@ -29,6 +30,24 @@ var (
 	todayPage    = page("today.html")
 	exercisePage = page("exercise.html")
 )
+
+const reminderName = "easyfunlearning-reminder"
+
+func reminderZip() ([]byte, error) {
+	entries, err := reminder.Files.ReadDir(".")
+	if err != nil {
+		return nil, err
+	}
+	var files []exercise.File
+	for _, entry := range entries {
+		data, err := reminder.Files.ReadFile(entry.Name())
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, exercise.File{Name: reminderName + "/" + entry.Name(), Content: string(data)})
+	}
+	return zipFiles(files)
+}
 
 func page(name string) *template.Template {
 	return template.Must(template.New("layout.html").
@@ -48,6 +67,14 @@ func kidRoutes(mux *http.ServeMux, cfg settings.Settings, st *store.Store, now f
 	})
 	mux.HandleFunc("POST /e/{id}", func(w http.ResponseWriter, r *http.Request) {
 		submit(w, r, cfg, st, now().In(cfg.Location))
+	})
+	mux.HandleFunc("GET /reminder.zip", func(w http.ResponseWriter, r *http.Request) {
+		data, err := reminderZip()
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
+		writeAttachment(w, "application/zip", reminderName+".zip", data)
 	})
 	mux.HandleFunc("POST /preview", func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)

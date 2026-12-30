@@ -163,12 +163,13 @@ The repo's `CLAUDE.md` tells Claude Code how to plan a day:
 
 ### Kid pages (no login)
 
-- **Today** (`/`): date, how many are done, and one row per exercise with its status. "Due now" and "Late" come first, then upcoming, then done. The page reloads itself every minute.
+- **Today** (`/`): date, how many are done, and one row per exercise with its status. "Due now" and "Late" come first, then upcoming, then done. The page reloads itself every minute. A small link at the bottom, "Install the reminder", downloads the zip below, also on days without work.
 - **Exercise** (`/e/<id>`):
   - The question, with "Copy as Markdown"
   - A Markdown box with a preview rendered by the server (`POST /preview`), and a draft saved in the browser
   - Submit, which rejects an empty answer
   - After submitting, the answer can be viewed, changed and submitted again; every version is kept. Submitting the same text again adds no version
+- **Reminder installer** (`/reminder.zip`): `easyfunlearning-reminder.zip`, with `install.py`, `reminder.py`, `logic.py` and `README.txt` in the folder `easyfunlearning-reminder/`. The binary embeds them, so each deploy serves the current version. No token, no exercise content.
 
 Markdown rendering supports what Obsidian users commonly paste: tables, task lists, strikethrough, single line breaks and math (`$...$`, `$$...$$`). A `$` opens math by pandoc's rule: a non-space character follows the opening `$`, a non-space character precedes the closing one, and no digit follows it. `$5 and $10` stays text. Raw HTML is shown as text, never executed. One renderer on the server serves the kid page, the preview and the admin page. Callouts (`> [!note]`) show as plain blockquotes in v1.
 
@@ -375,30 +376,24 @@ Target Plasma 6 on Wayland; Plasma 6.8 removed the X11 session.
 
 ### Installer
 
-Copy `install.py`, `reminder.py` and `logic.py` to one folder on the kid's computer; the repo stays off it (section 7, "Security"). As the kid's user, without `sudo`:
+Download `easyfunlearning-reminder.zip` from the Today page on the kid's computer and extract it; the repo stays off that computer (section 7, "Security"). Then, in the extracted folder, as the kid's user, without `sudo`:
 
 ```bash
 python install.py [--url URL] [--screen NAME]
 ```
 
-It stops at the first command that fails. A second run overwrites everything, so it also updates the app or the config. Steps:
+It stops at the first command that fails. A second run overwrites everything except the monitor, so it also updates the app or the config. Steps:
 
-1. Stop if PySide6 is missing, before writing anything
+1. Stop if PySide6 is missing, before writing anything. It prints the `pacman` command and never runs it
 2. Warn if `$XDG_SESSION_TYPE` isn't `wayland`
-3. Copy the app to `~/.local/share/easyfunlearning-reminder/`
-4. Write `~/.config/easyfunlearning/reminder.toml` from the arguments: `url`, default `https://easyfunlearning.f1code.com`, and `screen` if given
-5. Write the KWin rule, or print the System Settings steps
-6. Write `~/.config/systemd/user/easyfunlearning-reminder.service`, enable and restart it. It starts and stops with the graphical session
-7. Print the test command and the log command, `journalctl --user -u easyfunlearning-reminder`
+3. Choose the monitor, before writing anything: `--screen`, else the config's `screen`, else ask by number from `reminder.py --list-screens`. With one monitor it asks nothing and writes no `screen`
+4. Copy the app to `~/.local/share/easyfunlearning-reminder/`
+5. Write `~/.config/easyfunlearning/reminder.toml`: `url` from `--url`, default `https://easyfunlearning.f1code.com`, and the chosen `screen`
+6. Write the KWin rule, or print the System Settings steps
+7. Write `~/.config/systemd/user/easyfunlearning-reminder.service`, enable and restart it. It starts and stops with the graphical session
+8. Print the test command and the log command, `journalctl --user -u easyfunlearning-reminder`
 
-To uninstall, delete the rule in System Settings > Window Management > Window Rules. If it isn't listed there, delete the group `[easyfunlearning-reminder]` from `~/.config/kwinrulesrc`. Then:
-
-```bash
-systemctl --user disable --now easyfunlearning-reminder
-rm ~/.config/systemd/user/easyfunlearning-reminder.service
-systemctl --user daemon-reload
-rm -r ~/.local/share/easyfunlearning-reminder ~/.config/easyfunlearning
-```
+To uninstall, follow `reminder/README.txt`, also in the zip.
 
 ## 9. Repo layout
 
@@ -414,7 +409,7 @@ easyfunlearning/
   internal/            settings, password, store, exercise (format, status rules), render, web
   exercises/           YYYY-MM-DD/<id>.md
   submissions/         downloaded, ignored by git
-  reminder/            KDE app in Python, installer, systemd user unit, tests
+  reminder/            KDE app in Python, installer, systemd user unit, tests; files.go embeds the zip's files
 ```
 
 Go tests sit next to the code they test.

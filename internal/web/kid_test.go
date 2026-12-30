@@ -2,6 +2,7 @@ package web
 
 import (
 	"html"
+	"maps"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
@@ -239,4 +240,22 @@ func TestLocalFilesOnly(t *testing.T) {
 func TestStaticServesNoTemplates(t *testing.T) {
 	s := newSite(t, today+" 10:00")
 	s.wantCode(s.do("GET", "/static/%2e%2e/templates/today.html", ""), 404)
+}
+
+func TestReminderZip(t *testing.T) {
+	s := newSite(t, today+" 10:00")
+	const link = `href="/reminder.zip">Install the reminder</a>`
+	s.wantContains(s.get("/"), link)
+	s.wantCode(s.publish(today, file("a", "10:00")), 200)
+	s.wantContains(s.get("/"), link)
+
+	w := s.do("GET", "/reminder.zip", "")
+	s.wantAttachment(w, "application/zip", "easyfunlearning-reminder.zip")
+	files := s.unzip(w)
+	const folder = "easyfunlearning-reminder/"
+	want := []string{folder + "README.txt", folder + "install.py", folder + "logic.py", folder + "reminder.py"}
+	if names := slices.Sorted(maps.Keys(files)); !slices.Equal(names, want) {
+		t.Errorf("zip: %q, want %q", names, want)
+	}
+	s.wantContains(files[folder+"README.txt"], "python install.py")
 }

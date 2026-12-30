@@ -39,6 +39,7 @@ header { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
 .row.done .label { color: #1C5A45; }
 .row.done p { color: #3E5650; }
 .row.done a { padding: 12px 4px; font-size: 17px; font-weight: 600; }
+.install { align-self: flex-start; padding: 12px 0; font-size: 15px; }
 
 .day { max-width: 1120px; padding: 48px 24px; gap: 28px; }
 .day h1 { font-size: 38px; }

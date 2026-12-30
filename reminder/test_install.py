@@ -1,4 +1,5 @@
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,8 @@ RULE = [
     ("acceptfocus", "false"),
     ("acceptfocusrule", "2"),
 ]
+ONE = "DP-1: 1920x1080 at 0,0"
+TWO = f"{ONE}\nHDMI-A-1: 2560x1440 at 1920,0"
 
 
 class InstallTest(unittest.TestCase):
@@ -25,7 +28,7 @@ class InstallTest(unittest.TestCase):
         for folder in self.home, self.source, self.bin:
             folder.mkdir()
         shutil.copy(Path(__file__).with_name("install.py"), self.source)
-        (self.source / "reminder.py").write_text("reminder")
+        self.monitors(ONE)
         (self.source / "logic.py").write_text("logic")
         # The script's folder is on sys.path; -S hides a real PySide6.
         (self.source / "PySide6").mkdir()
@@ -40,11 +43,18 @@ class InstallTest(unittest.TestCase):
             f"#!/bin/sh\n{{ printf {name}; printf '\\t%s' \"$@\"; echo; }} >> '{self.log}'\n{body}\n")
         path.chmod(0o755)
 
-    def install(self, *args, code=0, session="wayland"):
+    def monitors(self, lines):
+        self.reminder = f"import sys\nassert sys.argv[1:] == ['--list-screens']\nprint({lines!r})\n"
+        (self.source / "reminder.py").write_text(self.reminder)
+
+    def env(self, session="wayland"):
+        return {"HOME": str(self.home), "PATH": str(self.bin), "XDG_SESSION_TYPE": session}
+
+    def install(self, *args, code=0, session="wayland", answers=""):
         self.log.write_text("")
         result = subprocess.run(
-            [sys.executable, "-S", self.source / "install.py", *args], capture_output=True, text=True,
-            env={"HOME": str(self.home), "PATH": str(self.bin), "XDG_SESSION_TYPE": session})
+            [sys.executable, "-S", self.source / "install.py", *args], capture_output=True, text=True, input=answers,
+            env=self.env(session))
         self.assertEqual(result.returncode, code, result.stderr)
         self.calls = [tuple(line.split("\t")) for line in self.log.read_text().splitlines()]
         return result
@@ -54,7 +64,7 @@ class InstallTest(unittest.TestCase):
 
     def assertInstalled(self):
         app = self.home / ".local/share" / NAME
-        self.assertEqual((app / "reminder.py").read_text(), "reminder")
+        self.assertEqual((app / "reminder.py").read_text(), self.reminder)
         self.assertEqual((app / "logic.py").read_text(), "logic")
         unit = (self.home / f".config/systemd/user/{NAME}.service").read_text()
         self.assertIn(f"\nExecStart=/usr/bin/python3 -u %h/.local/share/{NAME}/reminder.py\n", unit)
@@ -115,5 +125,52 @@ class InstallTest(unittest.TestCase):
         self.install("--screen", 'My "second" screen')
         self.assertInstalled()
         self.assertEqual(self.config()["screen"], 'My "second" screen')
-        self.install()
+
+    def test_keeps_screen(self):
+        self.install("--screen", "DP-9")
+        self.monitors(TWO)
+        self.assertNotIn("Which one", self.install().stdout)
+        self.assertInstalled()
+        self.assertEqual(self.config(), {"url": "https://easyfunlearning.f1code.com", "screen": "DP-9"})
+
+    def test_asks_for_screen(self):
+        self.monitors(TWO)
+        result = self.install(answers="\n0\n3\nHDMI-A-1\n 2 \n")
+        self.assertIn("  2. HDMI-A-1: 2560x1440 at 1920,0\n", result.stdout)
+        self.assertInstalled()
+        self.assertEqual(self.config()["screen"], "HDMI-A-1")
+
+    def test_no_answer(self):
+        self.monitors(TWO)
+        self.assertIn("--screen NAME", self.install(code=1).stderr)
+        self.assertEqual(list(self.home.iterdir()), [])
+        self.assertEqual(self.calls, [])
+
+    def test_ctrl_c(self):
+        self.monitors(TWO)
+        with subprocess.Popen(
+                [sys.executable, "-S", self.source / "install.py"], text=True, env=self.env(),
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            self.addCleanup(process.kill)
+            output = ""
+            while not output.endswith("1-2: "):
+                char = process.stdout.read(1)
+                self.assertTrue(char, output)
+                output += char
+            process.send_signal(signal.SIGINT)
+            self.assertEqual(process.wait(10), 1)
+            self.assertEqual(process.stderr.read(), "\nNo monitor chosen. Pass --screen NAME\n")
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_one_monitor(self):
+        self.assertNotIn("Which one", self.install().stdout)
         self.assertEqual(self.config(), {"url": "https://easyfunlearning.f1code.com"})
+
+    def test_broken_config(self):
+        self.install("--screen", "DP-9")
+        self.monitors(TWO)
+        for config in "screen = ", "screen = 1", "screen = 2026-12-30":
+            with self.subTest(config):
+                (self.home / ".config/easyfunlearning/reminder.toml").write_text(config)
+                self.install(answers="1\n")
+                self.assertEqual(self.config()["screen"], "DP-1")

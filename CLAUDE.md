@@ -1,7 +1,7 @@
 ## Check commands
 
 ```bash
-test -z "$(gofmt -l cmd internal)"
+test -z "$(gofmt -l cmd internal reminder)"
 go vet ./...
 go test ./...
 QT_QPA_PLATFORM=offscreen uv run --no-project --python 3.14 --with pyside6 python -m unittest discover -s reminder

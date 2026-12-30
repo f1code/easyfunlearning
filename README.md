@@ -24,13 +24,12 @@ Needs EndeavourOS with KDE Plasma on Wayland. Log in as the kid.
    sudo pacman -S pyside6
    ```
 
-2. Copy `install.py`, `reminder.py` and `logic.py` from `reminder/` into one folder there. Keep this repo and the API token off that computer.
+2. On https://easyfunlearning.f1code.com, click "Install the reminder" at the bottom of the page. Extract the zip. Keep this repo and the API token off that computer.
 
-3. In that folder, find the second monitor's name, then install without `sudo`:
+3. In the extracted folder, install without `sudo`. With several monitors, it asks which one shows the popup:
 
    ```bash
-   python reminder.py --list-screens
-   python install.py --screen HDMI-A-1
+   python install.py
    ```
 
 4. If the installer prints "KWin rule: add it by hand", follow its steps.
@@ -41,8 +40,8 @@ Needs EndeavourOS with KDE Plasma on Wayland. Log in as the kid.
    python ~/.local/share/easyfunlearning-reminder/reminder.py --test
    ```
 
-To update, repeat steps 2 to 4. Always pass `--screen`: the installer overwrites the config.
+To update, delete the old folder and repeat steps 2 to 4. The installer keeps the monitor; `--screen NAME` changes it.
 
 Log: `journalctl --user -u easyfunlearning-reminder`
 
-Uninstall: [docs/SPEC.md](docs/SPEC.md), section 8, "Installer".
+Uninstall: `README.txt` in the zip.

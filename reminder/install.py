@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 NAME = "easyfunlearning-reminder"
@@ -73,6 +74,30 @@ def install_rule():
         print("  Apply")
 
 
+def choose_screen(config):
+    try:
+        screen = tomllib.loads(config.read_text()).get("screen")
+    except (OSError, ValueError):
+        screen = None
+    if screen and isinstance(screen, str):
+        print(f"Monitor: {screen}, as before. To change it: --screen NAME")
+        return screen
+
+    screens = run(sys.executable, str(Path(__file__).with_name("reminder.py")), "--list-screens").splitlines()
+    if len(screens) < 2:
+        return None
+    choices = {str(number): line for number, line in enumerate(screens, 1)}
+    print("Monitors:")
+    for number, line in choices.items():
+        print(f"  {number}. {line}")
+    try:
+        while (answer := input(f"Which one shows the popup? 1-{len(screens)}: ").strip()) not in choices:
+            pass
+    except (EOFError, KeyboardInterrupt):
+        sys.exit("\nNo monitor chosen. Pass --screen NAME")
+    return choices[answer].rpartition(": ")[0]
+
+
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
@@ -81,7 +106,7 @@ def write(path, text):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="https://easyfunlearning.f1code.com")
-    parser.add_argument("--screen", metavar="NAME", help="output name, e.g. HDMI-A-1")
+    parser.add_argument("--screen", metavar="NAME", help="output name, e.g. HDMI-A-1; default: keep the current one, else ask")
     args = parser.parse_args()
 
     if not importlib.util.find_spec("PySide6"):
@@ -90,17 +115,19 @@ def main():
     if os.environ.get("XDG_SESSION_TYPE") != "wayland":
         print("Warning: this session isn't wayland", file=sys.stderr)
 
+    config = Path.home() / ".config/easyfunlearning/reminder.toml"
+    screen = args.screen or choose_screen(config)
+
     app = Path.home() / ".local/share" / NAME
     app.mkdir(parents=True, exist_ok=True)
     for file in "reminder.py", "logic.py":
         shutil.copy(Path(__file__).with_name(file), app)
     print(f"App: {app}")
 
-    config = Path.home() / ".config/easyfunlearning/reminder.toml"
     # A JSON string is a valid TOML string.
     lines = [f"url = {json.dumps(args.url)}\n"]
-    if args.screen:
-        lines.append(f"screen = {json.dumps(args.screen)}\n")
+    if screen:
+        lines.append(f"screen = {json.dumps(screen)}\n")
     write(config, "".join(lines))
     print(f"Config: {config}")
 

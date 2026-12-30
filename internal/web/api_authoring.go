@@ -130,13 +130,29 @@ func publish(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *
 	}
 }
 
-// submissionsZip needs subs in the order of store.Submissions.
-//
 // ponytail: builds the zip in memory, so an error can still answer 500; stream
 // it if the archive outgrows the server's memory.
-func submissionsZip(subs []store.Submission, cfg settings.Settings) ([]byte, error) {
+func zipFiles(files []exercise.File) ([]byte, error) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
+	for _, file := range files {
+		f, err := zw.Create(file.Name)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := io.WriteString(f, file.Content); err != nil {
+			return nil, err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// submissionsZip needs subs in the order of store.Submissions.
+func submissionsZip(subs []store.Submission, cfg settings.Settings) ([]byte, error) {
+	var files []exercise.File
 	var first time.Time
 	for i, s := range subs {
 		if s.Version == 1 {
@@ -150,18 +166,9 @@ func submissionsZip(subs []store.Submission, cfg settings.Settings) ([]byte, err
 		if err != nil {
 			return nil, err
 		}
-		f, err := zw.Create(name)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := f.Write(data); err != nil {
-			return nil, err
-		}
+		files = append(files, exercise.File{Name: name, Content: string(data)})
 	}
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return zipFiles(files)
 }
 
 // submissionFile returns one version as Markdown. first is the time of version 1.
