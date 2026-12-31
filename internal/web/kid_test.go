@@ -200,7 +200,9 @@ func TestSubmit(t *testing.T) {
 	if strings.Contains(got, "<script>") || strings.Contains(got, "Version 2") {
 		t.Errorf("exercise page:\n%s", got)
 	}
-	s.wantRows("Done T: a French, submitted at 10:25 See my answer")
+	s.wantRows("Done T: a French, submitted at 11:01 See my answer")
+	s.wantText("/e/a", "Done, submitted at 11:01")
+	s.wantStatuses("a on_time") // the first submission decides
 }
 
 func TestPreview(t *testing.T) {

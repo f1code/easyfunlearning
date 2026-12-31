@@ -91,20 +91,22 @@ func kidRoutes(mux *http.ServeMux, cfg settings.Settings, st *store.Store, now f
 // kidRow is an exercise as the kid sees it at one moment.
 type kidRow struct {
 	store.KidExercise
-	Status      exercise.Status
-	Due         time.Time
-	LateAt      time.Time
-	SubmittedAt time.Time // first submission, in the site's timezone
+	Status           exercise.Status
+	Due              time.Time
+	LateAt           time.Time
+	FirstSubmittedAt time.Time // in the site's timezone
+	LastSubmittedAt  time.Time // in the site's timezone
 }
 
 func newKidRow(e store.KidExercise, now time.Time, cfg settings.Settings) kidRow {
 	due := exercise.DueAt(e.Date, e.Checkin, e.FirstPublished, cfg)
 	return kidRow{
-		KidExercise: e,
-		Status:      exercise.StatusOf(e.Date, due, e.FirstSubmitted, now, cfg),
-		Due:         due.In(cfg.Location),
-		LateAt:      exercise.LateAt(due, cfg).In(cfg.Location),
-		SubmittedAt: e.FirstSubmitted.In(cfg.Location),
+		KidExercise:      e,
+		Status:           exercise.StatusOf(e.Date, due, e.FirstSubmitted, now, cfg),
+		Due:              due.In(cfg.Location),
+		LateAt:           exercise.LateAt(due, cfg).In(cfg.Location),
+		FirstSubmittedAt: e.FirstSubmitted.In(cfg.Location),
+		LastSubmittedAt:  e.LastSubmitted.In(cfg.Location),
 	}
 }
 

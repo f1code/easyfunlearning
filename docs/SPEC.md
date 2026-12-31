@@ -73,7 +73,7 @@ Checked in this order. The kid's page and the admin page use the same function. 
 | `late` | Not submitted, after that | Late | Late, not submitted |
 | `missing` | Not submitted, after 19:00 or on a past day | Late (today only) | Missing |
 
-- The **first** submission decides on time or late. Resubmitting never changes that status.
+- The **first** submission decides on time or late. Resubmitting never changes that status. The kid pages show the time of the **last** submission.
 - A boundary instant belongs to the later state: exactly at due time is "Due now", exactly at due time + 60 min is late, exactly at 19:00 is missing.
 - Submitting after 19:00 on the same day is allowed and counts as late, not missing.
 

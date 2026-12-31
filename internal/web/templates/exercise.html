@@ -10,7 +10,7 @@
 <header>
 <h1>{{.Title}}</h1>
 <p class="status">
-{{- if .Done}}Done, submitted at {{.SubmittedAt.Format "15:04"}}
+{{- if .Done}}Done, submitted at {{.LastSubmittedAt.Format "15:04"}}
 {{- else if .Upcoming}}Due at {{.Due.Format "15:04"}}
 {{- else if .DueNow}}Due now, late after {{.LateAt.Format "15:04"}}
 {{- else}}Late{{end -}}

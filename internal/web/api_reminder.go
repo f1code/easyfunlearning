@@ -54,7 +54,7 @@ func apiToday(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st 
 			Status: row.Status, DueAt: row.Due, Question: e.Body,
 		}
 		if row.Done() {
-			t.SubmittedAt = &row.SubmittedAt
+			t.SubmittedAt = &row.FirstSubmittedAt
 		}
 		exercises = append(exercises, t)
 	}

@@ -70,6 +70,7 @@ func TestDayStatuses(t *testing.T) {
 	s.wantCode(s.answer("a", "x"), 303)
 	s.at(today + " 11:00")
 	s.wantCode(s.answer("b", "x"), 303)
+	s.wantCode(s.answer("a", "resubmitted"), 303)
 
 	s.at(today + " 13:05")
 	s.wantStatuses("a on_time", "b submitted_late", "c late", "d due_now", "e not_due")

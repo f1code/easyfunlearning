@@ -14,21 +14,23 @@ type KidExercise struct {
 	Body           string
 	FirstPublished time.Time
 	FirstSubmitted time.Time // zero without submission
+	LastSubmitted  time.Time // zero without submission
 }
 
 const kidColumns = `id, date, title, subject, checkin, minutes, body, first_published_at,
-	coalesce((SELECT submitted_at FROM submissions WHERE exercise_id = id AND version = 1), 0)`
+	coalesce((SELECT submitted_at FROM submissions WHERE exercise_id = id AND version = 1), 0),
+	coalesce((SELECT max(submitted_at) FROM submissions WHERE exercise_id = id), 0)`
 
 // scan reads kidColumns, then any more columns into extra.
 func (e *KidExercise) scan(scan func(...any) error, extra ...any) error {
-	var published, submitted int64
+	var published, first, last int64
 	if err := scan(append([]any{&e.ID, &e.Date, &e.Title, &e.Subject, &e.Checkin, &e.Minutes, &e.Body,
-		&published, &submitted}, extra...)...); err != nil {
+		&published, &first, &last}, extra...)...); err != nil {
 		return err
 	}
 	e.FirstPublished = time.Unix(published, 0)
-	if submitted != 0 {
-		e.FirstSubmitted = time.Unix(submitted, 0)
+	if first != 0 {
+		e.FirstSubmitted, e.LastSubmitted = time.Unix(first, 0), time.Unix(last, 0)
 	}
 	return nil
 }
