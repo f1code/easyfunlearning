@@ -11,3 +11,5 @@
 {{template "main" .}}
 </body>
 </html>
+{{define "comment"}}<h2>{{label .Kind}}</h2>
+{{if .Text}}<div class="markdown">{{markdown .Text}}</div>{{end}}{{end}}

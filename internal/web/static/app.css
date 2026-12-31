@@ -35,10 +35,13 @@ header { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
 .row.due h2 { font-size: 28px; line-height: 1.2; font-weight: 700; }
 .row.due p { font-size: 17px; color: #DCE3FF; }
 .row.due .button { min-height: 52px; padding: 14px 28px; border: 0; background: #FFFFFF; font-size: 18px; font-weight: 700; }
+.row.again { background: #E3E9FF; }
+.row.again .label { color: #1F3BB8; }
 .row.done { background: #DCE7E3; }
 .row.done .label { color: #1C5A45; }
 .row.done p { color: #3E5650; }
 .row.done a { padding: 12px 4px; font-size: 17px; font-weight: 600; }
+.mark { align-self: flex-start; margin-top: 4px; padding: 4px 12px; border-radius: 8px; background: #FFFFFF; color: #1C5A45; font-size: 16px; font-weight: 600; }
 .install { align-self: flex-start; padding: 12px 0; font-size: 15px; }
 
 .day { max-width: 1120px; padding: 48px 24px; gap: 28px; }
@@ -83,6 +86,14 @@ header { display: flex; flex-wrap: wrap; justify-content: space-between; align-i
 .columns .more { flex: 1 1 100%; gap: 4px; }
 .more details details { margin-left: 24px; }
 .columns h2 { font-size: 20px; }
+.comment { padding: 20px 32px; border-radius: 16px; display: flex; flex-direction: column; gap: 8px; }
+.comment h2 { font-size: 20px; }
+.comment.nice { background: #DCE7E3; }
+.comment.nice > h2 { color: #1C5A45; }
+.comment.again { background: #E3E9FF; }
+.comment.again > h2 { color: #1F3BB8; }
+details > .comment { margin-top: 12px; }
+details > .comment, .reply .comment { padding: 14px 18px; border-radius: 10px; }
 .raw { margin: 0; padding: 12px; border-radius: 10px; background: #EDF1F0; font-family: ui-monospace, 'Noto Sans Mono', monospace; font-size: 16px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 form { display: flex; flex-direction: column; gap: 16px; }
 .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 20px; }
@@ -92,6 +103,9 @@ form { display: flex; flex-direction: column; gap: 16px; }
 input, textarea { box-sizing: border-box; width: 100%; border: 1.5px solid #7C918C; border-radius: 10px; background: #FAFCFB; color: #14211F; }
 input { min-height: 52px; padding: 12px 18px; font: inherit; }
 textarea { height: 400px; padding: 18px; font-family: ui-monospace, 'Noto Sans Mono', monospace; font-size: 16px; line-height: 1.6; resize: vertical; }
+.reply { gap: 12px; }
+.reply label { font-size: 20px; font-weight: 700; }
+.reply textarea { height: 140px; }
 #preview { box-sizing: border-box; min-height: 400px; padding: 18px; border-radius: 10px; background: #F1F5F4; }
 .notice { padding: 14px 18px; border-radius: 10px; background: #DCE7E3; color: #1C5A45; font-size: 17px; font-weight: 600; }
 .notice.problem { background: #FBE3DF; color: #8A1F11; }

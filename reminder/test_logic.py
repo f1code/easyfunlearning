@@ -11,7 +11,14 @@ def exercise(id, status, checkin="13:00", submitted=None):
     }
 
 
-def answer(*exercises, **settings):
+def comment(id, kind, sent="20:00"):
+    return {
+        "exercise_id": id, "title": f"T: {id}", "subject": "Maths", "kind": kind,
+        "label": {"nice": "Nice work", "again": "Take another look"}[kind], "sent_at": f"2026-12-29T{sent}:00+01:00",
+    }
+
+
+def answer(*exercises, comments=(), **settings):
     return {
         "settings": {"timezone": "Europe/Brussels", "checkins": ["10:00", "13:00", "16:00"],
                      "late_after_minutes": 60, "missing_after": "19:00",
@@ -19,6 +26,7 @@ def answer(*exercises, **settings):
         "server_time": "2026-12-29T13:05:00+01:00",
         "date": "2026-12-29",
         "exercises": list(exercises),
+        "comments": list(comments),
     }
 
 
@@ -27,9 +35,9 @@ class ReminderTest(unittest.TestCase):
         self.now = 1_800_000_000
         self.reminder = Reminder(lambda: self.now)
 
-    def poll(self, *exercises, after=0, **settings):
+    def poll(self, *exercises, after=0, **options):
         self.now += after * 60
-        return self.reminder.on_today(answer(*exercises, **settings))
+        return self.reminder.on_today(answer(*exercises, **options))
 
     def assertOpen(self):
         self.assertIsNotNone(self.reminder.popup)
@@ -61,7 +69,7 @@ class ReminderTest(unittest.TestCase):
         self.assertEqual(self.poll(*both, after=29), [])
         self.assertClosed()
         self.assertEqual(self.poll(*both, after=1), [("reminded", ["b"])])
-        self.assertEqual([title for title, _ in self.reminder.popup.due], ["T: a", "T: b"])
+        self.assertEqual([title for title, _ in self.reminder.popup.entries], ["T: a", "T: b"])
 
     def test_several_due(self):
         both = exercise("a", "due_now"), exercise("b", "due_now")
@@ -77,12 +85,12 @@ class ReminderTest(unittest.TestCase):
 
     def test_late_login(self):
         self.assertEqual(self.poll(exercise("a", "due_now", "10:00")), [("reminded", ["a"])])
-        self.assertEqual(self.reminder.popup.due, [("T: a", "French, 15 min. Late after 11:00.")])
+        self.assertEqual(self.reminder.popup.entries, [("T: a", "French, 15 min. Late after 11:00.")])
 
     def test_two_unfinished_checkins(self):
         self.poll(exercise("a", "late", "10:00"), exercise("b", "due_now"))
         self.assertEqual(self.reminder.popup.heading, "Your check-ins")
-        self.assertEqual(self.reminder.popup.due, [
+        self.assertEqual(self.reminder.popup.entries, [
             ("T: a", "French, 15 min. Late."),
             ("T: b", "French, 15 min. Late after 14:00."),
         ])
@@ -139,6 +147,10 @@ class ReminderTest(unittest.TestCase):
     def test_unusable_answer(self):
         no_exercises = answer()
         del no_exercises["exercises"]
+        no_comments = answer(exercise("b", "due_now"))
+        del no_comments["comments"]
+        no_sent_at = answer(comments=[comment("b", "nice")])
+        del no_sent_at["comments"][0]["sent_at"]
         no_minutes = answer(exercise("b", "due_now"))
         del no_minutes["settings"]["working_minutes"]
         no_title = answer(exercise("b", "due_now"))
@@ -151,7 +163,7 @@ class ReminderTest(unittest.TestCase):
 
         def check():
             before = self.reminder.popup
-            for bad in (no_exercises, no_minutes, no_title, bad_time, text_snooze, huge_snooze,
+            for bad in (no_exercises, no_comments, no_sent_at, no_minutes, no_title, bad_time, text_snooze, huge_snooze,
                         huge_late, text_working, [], {"exercises": None}):
                 with self.subTest(bad=bad), self.assertLogs("logic", "ERROR"):
                     self.assertEqual(self.reminder.on_today(bad), [])
@@ -171,3 +183,83 @@ class ReminderTest(unittest.TestCase):
         self.assertEqual(self.reminder.snooze(), [])
         self.poll(exercise("b", "due_now"))
         self.assertOpen()
+
+    def test_again_returns_until_answered(self):
+        done = exercise("a", "on_time", submitted="13:20")
+        again = {"comments": [comment("a", "again")]}
+        self.assertEqual(self.poll(done, **again), [])
+        popup = self.reminder.popup
+        self.assertEqual(popup.heading, "About your work")
+        self.assertEqual(popup.entries, [("T: a", "Maths. Take another look.")])
+        self.assertEqual(popup.rest, [])
+        self.assertEqual((popup.start_label, popup.snooze_label), ("Open", "5 more minutes"))
+
+        self.assertEqual(self.reminder.snooze(), [])
+        self.poll(done, **again, after=4)
+        self.assertClosed()
+        self.poll(done, **again, after=1)
+        self.assertOpen()
+        self.assertEqual(self.reminder.start(), ("/e/a", []))
+        self.poll(done, **again, after=29)
+        self.assertClosed()
+        self.poll(done, **again, after=1)
+        self.assertOpen()
+        self.poll(done, after=1)
+        self.assertClosed()
+
+    def test_nice_shows_once(self):
+        for close in self.reminder.start, self.reminder.snooze:
+            with self.subTest(close.__name__):
+                sent = "20:00" if close == self.reminder.start else "20:30"
+                nice = {"comments": [comment("a", "nice", sent), comment("b", "nice", sent)]}
+                self.assertEqual(self.poll(exercise("a", "on_time", submitted="13:20"), **nice), [])
+                popup = self.reminder.popup
+                self.assertEqual(popup.entries, [("Nice work", "T: a, T: b")])
+                self.assertEqual((popup.heading, popup.rest), ("About your work", []))
+                self.assertEqual((popup.start_label, popup.snooze_label), ("Open", "Close"))
+                self.poll(**nice, after=1)
+                self.assertOpen()
+
+                close()
+                more = {"comments": [*nice["comments"], comment("c", "nice", sent)]}
+                self.poll(**more, after=4)
+                self.assertClosed()
+                self.poll(**more, after=1)
+                self.assertEqual(self.reminder.popup.entries, [("Nice work", "T: c")])
+                self.assertEqual(self.reminder.start(), ("/e/c", []))
+                self.poll(exercise("a", "on_time", submitted="13:20"), exercise("d", "due_now"), **more, after=60)
+                self.assertEqual(self.reminder.popup.rest, [("Done at 13:20", "T: a")])
+                self.poll(**more)
+                self.assertClosed()
+
+    def test_comment_after_missing_after(self):
+        self.poll(exercise("m", "missing"), exercise("a", "on_time", submitted="13:20"), comments=[comment("a", "again")])
+        self.assertEqual(self.reminder.popup.entries, [("T: a", "Maths. Take another look.")])
+        self.assertEqual(self.reminder.popup.rest, [("Late", "T: m")])
+
+    def test_nice_opened_elsewhere(self):
+        self.poll(comments=[comment("a", "nice")])
+        self.poll(after=1)
+        self.assertClosed()
+
+    def test_edited_nice_shows_again(self):
+        self.poll(comments=[comment("a", "nice")])
+        self.reminder.snooze()
+        self.poll(comments=[comment("a", "nice", "20:10")], after=5)
+        self.assertOpen()
+
+    def test_due_and_comments(self):
+        both = {"comments": [comment("n", "nice"), comment("a", "again")]}
+        exercises = exercise("d", "due_now"), exercise("a", "on_time", submitted="10:10"), exercise("e", "not_due", "16:00")
+        self.assertEqual(self.poll(*exercises, **both), [("reminded", ["d"])])
+        popup = self.reminder.popup
+        self.assertEqual(popup.heading, "Your 13:00 check-in")
+        self.assertEqual(popup.entries, [
+            ("T: d", "French, 15 min. Late after 14:00."), ("T: a", "Maths. Take another look."), ("Nice work", "T: n"),
+        ])
+        self.assertEqual(popup.rest, [("Due at 16:00", "T: e")])
+        self.assertEqual((popup.start_label, popup.snooze_label), ("Start", "5 more minutes"))
+        self.assertEqual(self.reminder.start(), ("/", [("started", ["d"])]))
+        self.poll(*exercises, **both, after=30)
+        self.assertEqual(len(self.reminder.popup.entries), 2)
+        self.assertEqual(self.reminder.snooze(), [("snoozed", ["d"])])

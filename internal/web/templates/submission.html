@@ -27,6 +27,21 @@
 {{if .Versions}}{{with index .Versions 0}}
 <div class="markdown">{{markdown .Answer}}</div>
 {{template "raw" .Answer}}
+<form class="reply" method="post" action="/admin/e/{{$.ID}}/comment">
+<input type="hidden" name="version" value="{{.Number}}">
+{{with .Comment}}<p class="muted">Sent as "{{label .Kind}}" at {{clock .SentAt $.Due}}</p>
+{{if .Text}}<div class="comment {{.Kind}}"><div class="markdown">{{markdown .Text}}</div></div>{{end}}{{end}}
+<label for="comment">Your comment</label>
+{{if $.Problem}}<p id="problem" class="notice problem" role="alert">{{$.Problem}}</p>{{end}}
+{{/* The parser drops the first newline in a textarea. autocomplete: Firefox else restores old text on reload. */ -}}
+<textarea id="comment" name="text" autocomplete="off"{{if $.Blank}} aria-invalid="true"{{end}}{{if $.Problem}} aria-describedby="problem" autofocus{{end}}>
+{{$.CommentText}}</textarea>
+<div class="actions">
+<button class="button" name="kind" value="nice">{{label "nice"}}</button>
+<button class="button" name="kind" value="again">{{label "again"}}</button>
+{{if .Comment}}<button class="button" name="kind" value="remove">Remove</button>{{end}}
+</div>
+</form>
 {{end}}{{else}}<p>Not submitted.</p>{{end}}
 </section>
 {{if .ParentNotes}}
@@ -42,9 +57,10 @@
 </details>
 {{if .Versions}}{{range slice .Versions 1}}
 <details>
-<summary>Version {{.Number}}, submitted at {{.SubmittedAt.Format "15:04"}}</summary>
+<summary>Version {{.Number}}, submitted at {{clock .SubmittedAt $.Due}}</summary>
 <div class="markdown">{{markdown .Answer}}</div>
 {{template "raw" .Answer}}
+{{with .Comment}}<div class="comment {{.Kind}}">{{template "comment" .}}</div>{{end}}
 </details>
 {{end}}{{end}}
 </section>

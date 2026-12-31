@@ -5,7 +5,7 @@
 <header>
 <div>
 <h1>{{.Now.Format "Monday 2 January"}}</h1>
-{{if .Rows}}<p class="muted">{{.Done}} of {{len .Rows}} done, about {{.MinutesLeft}} minutes left</p>{{end}}
+{{if .Total}}<p class="muted">{{.Done}} of {{.Total}} done, about {{.MinutesLeft}} minutes left</p>{{end}}
 </div>
 <p class="time">{{.Now.Format "15:04"}}</p>
 </header>
@@ -13,11 +13,18 @@
 {{/* role: Safari drops list semantics with list-style none. */ -}}
 <ul class="rows" role="list">
 {{range .Rows}}
-{{if .Done}}
+{{if .Again}}
+<li class="row again">
+<div class="label">{{label .Comment.Kind}}</div>
+<div class="work"><h2>{{.Title}}</h2><p>{{.Subject}}, submitted at {{clock .LastSubmittedAt $.Now}}</p></div>
+<a class="button" href="/e/{{.ID}}" aria-label="Read the comment: {{.Title}}">Read the comment</a>
+</li>
+{{else if .Done}}
 <li class="row done">
 <div class="label"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5l4.5 4.5L18 6.5"></path></svg>Done</div>
-<div class="work"><h2>{{.Title}}</h2><p>{{.Subject}}, submitted at {{.LastSubmittedAt.Format "15:04"}}</p></div>
-<a href="/e/{{.ID}}" aria-label="See my answer: {{.Title}}">See my answer</a>
+<div class="work"><h2>{{.Title}}</h2><p>{{.Subject}}, submitted at {{clock .LastSubmittedAt $.Now}}</p>{{with .Comment}}<span class="mark">{{label .Kind}}</span>{{end}}</div>
+{{if .Comment}}<a href="/e/{{.ID}}" aria-label="Read the comment: {{.Title}}">Read the comment</a>
+{{- else}}<a href="/e/{{.ID}}" aria-label="See my answer: {{.Title}}">See my answer</a>{{end}}
 </li>
 {{else if .Upcoming}}
 <li class="row">
@@ -34,7 +41,7 @@
 {{end}}
 {{end}}
 </ul>
-<p class="muted">Finish something early and its reminder won't pop up.</p>
+{{if .Total}}<p class="muted">Finish something early and its reminder won't pop up.</p>{{end}}
 {{else}}
 <p>Nothing for today.</p>
 {{end}}

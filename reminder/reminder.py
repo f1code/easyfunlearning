@@ -29,17 +29,20 @@ Window {
     id: root
 
     property string heading
-    property var due: []
+    property var entries: []
     property var rest: []
+    property string startLabel
     property string snoozeLabel
     signal start()
     signal snooze()
 
     // The mockup is 1280x760; u is one of its pixels.
     readonly property real u: Math.max(0.1, Math.min(width / 1280, height / 760))
-    readonly property bool single: due.length === 1
+    readonly property bool single: entries.length === 1
     // Five fit at full size; more shrink to fit.
-    readonly property real v: u * Math.min(1, 5 / Math.max(1, due.length))
+    readonly property real v: u * Math.min(1, 5 / Math.max(1, rows))
+    // Each further line of a detail, at least 100 characters, takes a third of an entry.
+    readonly property real rows: entries.reduce((n, e) => n + 1 + Math.floor(e.detail.length / 100) / 3, 0)
 
     title: heading
     color: "#1F3BB8"
@@ -68,7 +71,7 @@ Window {
             font.weight: Font.DemiBold
         }
         Repeater {
-            model: root.due
+            model: root.entries
             ColumnLayout {
                 required property var modelData
                 Layout.topMargin: root.single ? 20 * u : 14 * v
@@ -85,6 +88,8 @@ Window {
                     text: modelData.detail
                     color: "#DCE3FF"
                     font.pixelSize: root.single ? 24 * u : 20 * v
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 10
                 }
             }
         }
@@ -94,7 +99,7 @@ Window {
             Button {
                 id: startButton
                 objectName: "start"
-                text: "Start"
+                text: root.startLabel
                 font.pixelSize: 24 * u
                 font.weight: Font.Bold
                 horizontalPadding: 44 * u
@@ -158,6 +163,7 @@ SAMPLE = {
         {"id": "sample-next", "title": "Chapter 4 summary", "subject": "English", "checkin": "16:00", "minutes": 20,
          "status": "upcoming", "due_at": "2026-01-01T16:00:00+01:00", "submitted_at": None},
     ],
+    "comments": [],
 }
 
 
@@ -269,8 +275,9 @@ class App:
                     self.qt.quit()
             return
         self.window.setProperty("heading", popup.heading)
-        self.window.setProperty("due", [{"title": title, "detail": detail} for title, detail in popup.due])
+        self.window.setProperty("entries", [{"title": title, "detail": detail} for title, detail in popup.entries])
         self.window.setProperty("rest", [{"label": label, "title": title} for label, title in popup.rest])
+        self.window.setProperty("startLabel", popup.start_label)
         self.window.setProperty("snoozeLabel", popup.snooze_label)
         if not self.window.isVisible():
             self.place()

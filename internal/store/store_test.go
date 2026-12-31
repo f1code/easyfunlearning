@@ -39,7 +39,7 @@ const insertExercise = `INSERT INTO exercises
 func TestSecondOpenKeepsData(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "50%41 ?#.db") // characters a file: URI treats specially
 	s := open(t, path)
-	for _, table := range []string{"exercises", "submissions", "events", "checkins_seen"} {
+	for _, table := range []string{"exercises", "submissions", "comments", "events", "checkins_seen"} {
 		if n := count(t, s, table); n != 0 {
 			t.Errorf("%s: %d rows in a new database", table, n)
 		}

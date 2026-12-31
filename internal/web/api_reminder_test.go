@@ -50,7 +50,7 @@ func TestAPITodayShape(t *testing.T) {
 			t.Errorf("got  %s\nwant %s", got, settings+want)
 		}
 	}
-	want(`"server_time":"2026-12-29T09:00:00+01:00","date":"2026-12-29","exercises":[]}`)
+	want(`"server_time":"2026-12-29T09:00:00+01:00","date":"2026-12-29","exercises":[],"comments":[]}`)
 
 	s.wantCode(s.publish(today, file("b", "13:00")), 200)
 	s.wantCode(s.publish(tomorrow, file("tomorrow", "10:00")), 200)
@@ -64,7 +64,7 @@ func TestAPITodayShape(t *testing.T) {
 		`{"id":"a","title":"T: a","subject":"French","checkin":"10:00","minutes":15,"status":"on_time",` +
 		`"due_at":"2026-12-29T11:30:00+01:00","submitted_at":"2026-12-29T12:00:00+01:00","question":"Question a\n"},` +
 		`{"id":"b","title":"T: b","subject":"French","checkin":"13:00","minutes":15,"status":"due_now",` +
-		`"due_at":"2026-12-29T13:00:00+01:00","submitted_at":null,"question":"Question b\n"}]}`)
+		`"due_at":"2026-12-29T13:00:00+01:00","submitted_at":null,"question":"Question b\n"}],"comments":[]}`)
 }
 
 func TestAPITodayAgreesWithTodayPage(t *testing.T) {

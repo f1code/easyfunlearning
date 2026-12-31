@@ -18,8 +18,9 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication, QWindow
 from PySide6.QtTest import QTest
 
 import reminder
-from test_logic import answer, exercise
+from test_logic import answer, comment, exercise
 
+TITLE = "Passé composé avec être et avoir, dix phrases "  # near the longest in use
 SCRIPT = Path(reminder.__file__)
 FULLSCREEN = QWindow.Visibility.FullScreen
 WINDOWED = QWindow.Visibility.Windowed
@@ -127,15 +128,34 @@ class ReminderTest(unittest.TestCase):
         for text in "T: a", "French, 15 min. Late after 14:00.", "5 more minutes", "Due at 16:00", "T: b":
             self.assertIn(text, texts)
 
-    def test_many_due_fit(self):
-        for ids in "abcde", "abcdefgh":
-            with self.subTest(due=len(ids)):
-                self.server.today = answer(*(exercise(i, "late") for i in ids), exercise("z", "upcoming", "16:00"))
+    def test_many_entries_fit(self):
+        nice = [comment(TITLE + i, "nice") for i in "klmnopqrs"]
+        again = [comment(i, "again") for i in "tuvwxyABC"]
+        for ids, comments in ("abcde", []), ("abcdefgh", []), ("abcdefgh", again + nice), ("", nice), \
+                ("a", nice), ("abcd", nice):
+            with self.subTest(due=len(ids), comments=len(comments)):
+                self.server.today = answer(*(exercise(i, "late") for i in ids), exercise("z", "upcoming", "16:00"),
+                                           comments=comments)
                 app = self.app()
                 self.wait(app.window.isVisible)
                 QTest.qWait(50)
                 layout = app.window.contentItem().childItems()[0]
                 self.assertLessEqual(layout.implicitHeight(), layout.height())
+                self.assertFalse([i.property("text") for i in items(layout) if i.property("truncated")])
+
+    def test_comments_only(self):
+        self.server.today = answer(exercise("z", "upcoming", "16:00"),
+                                   comments=[comment(i, "nice") for i in "ab"])
+        app = self.app()
+        self.wait(app.window.isVisible)
+        QTest.qWait(50)
+        texts = [item.property("text") for item in items(app.window.contentItem())]
+        for text in "About your work", "Nice work", "Open", "Close":
+            self.assertIn(text, texts)
+        self.click(app, "start")
+        self.assertEqual(self.open_url.call_args.args[0].toString(), f"{self.server.url}/")
+        self.wait(lambda: not app.window.isVisible())
+        self.assertEqual(self.server.events, [])
 
     def test_unknown_screen(self):
         app = self.open("X")

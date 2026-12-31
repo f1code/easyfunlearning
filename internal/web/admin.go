@@ -61,7 +61,10 @@ func adminRoutes(mux *http.ServeMux, cfg settings.Settings, st *store.Store, now
 		showDay(w, r, cfg, st, now().In(cfg.Location).Truncate(time.Second))
 	})
 	handle("GET /admin/e/{id}", func(w http.ResponseWriter, r *http.Request) {
-		showSubmission(w, r, cfg, st, now())
+		showSubmission(w, r, cfg, st, now(), nil)
+	})
+	handle("POST /admin/e/{id}/comment", func(w http.ResponseWriter, r *http.Request) {
+		comment(w, r, cfg, st, now())
 	})
 	handle("GET /admin/e/{id}/download", func(w http.ResponseWriter, r *http.Request) {
 		downloadSubmission(w, r, cfg, st)
@@ -82,6 +85,12 @@ var parentWording = map[exercise.Status]string{
 	exercise.DueNow:        "Due now",
 	exercise.Late:          "Late, not submitted",
 	exercise.Missing:       "Missing",
+}
+
+// commentLabels holds the comment kinds and the words the kid sees.
+var commentLabels = map[string]string{
+	store.Nice:  "Nice work",
+	store.Again: "Take another look",
 }
 
 type dayRow struct {
@@ -160,16 +169,33 @@ type submissionView struct {
 	kidRow
 	ParentNotes string
 	Versions    []store.Version // latest first
+	Problem     string
+	Blank       bool // the comment misses its text, so the field is invalid
+	CommentText string
 }
 
-func showSubmission(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *store.Store, now time.Time) {
+// unsent is a form the server refused: a blank comment, or a version that isn't the latest.
+type unsent struct {
+	version int
+	text    string
+}
+
+// adminExercise answers an error itself and then returns false.
+func adminExercise(w http.ResponseWriter, r *http.Request, st *store.Store) (store.AdminExercise, bool) {
 	e, err := st.AdminExercise(r.PathValue("id"))
-	if errors.Is(err, store.ErrNotFound) {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
 		http.NotFound(w, r)
-		return
-	}
-	if err != nil {
+	case err != nil:
 		serverError(w, r, err)
+	}
+	return e, err == nil
+}
+
+func showSubmission(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *store.Store, now time.Time,
+	refused *unsent) {
+	e, ok := adminExercise(w, r, st)
+	if !ok {
 		return
 	}
 	versions, err := localVersions(st, e.ID, cfg.Location)
@@ -177,8 +203,63 @@ func showSubmission(w http.ResponseWriter, r *http.Request, cfg settings.Setting
 		serverError(w, r, err)
 		return
 	}
-	writePage(w, r, http.StatusOK, submissionPage,
-		submissionView{newKidRow(e.KidExercise, now, cfg), e.ParentNotes, versions})
+	view := submissionView{kidRow: newKidRow(e.KidExercise, now, cfg), ParentNotes: e.ParentNotes, Versions: versions}
+	code := http.StatusOK
+	if len(versions) > 0 && versions[0].Comment != nil {
+		view.CommentText = versions[0].Comment.Text
+	}
+	if refused != nil {
+		view.CommentText = refused.text
+		if len(versions) == 0 || versions[0].Number != refused.version {
+			code = http.StatusConflict
+			view.Problem = "Nothing changed: your kid submitted a newer answer, shown here. Send the comment again if it still fits."
+		} else {
+			code, view.Blank = http.StatusUnprocessableEntity, true
+			view.Problem = "Write what to look at, then send."
+		}
+	}
+	writePage(w, r, code, submissionPage, view)
+}
+
+// comment stores or removes the parent's comment on the version the form showed.
+func comment(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *store.Store, now time.Time) {
+	if err := r.ParseForm(); err != nil {
+		badRequest(w, err)
+		return
+	}
+	e, ok := adminExercise(w, r, st)
+	if !ok {
+		return
+	}
+	version, err := strconv.Atoi(r.PostForm.Get("version"))
+	if err != nil {
+		http.Error(w, "version is not a number", http.StatusBadRequest)
+		return
+	}
+	kind := r.PostForm.Get("kind")
+	text := strings.ReplaceAll(r.PostForm.Get("text"), "\r\n", "\n") // browsers send CRLF
+	if strings.TrimSpace(text) == "" {
+		text = ""
+	}
+	done := false
+	switch {
+	case kind == "remove":
+		done, err = st.RemoveComment(e.ID, version)
+	case commentLabels[kind] == "":
+		http.Error(w, "kind is not nice, again or remove", http.StatusBadRequest)
+		return
+	case kind == store.Nice || text != "":
+		done, err = st.SetComment(e.ID, version, kind, text, now)
+	}
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if !done {
+		showSubmission(w, r, cfg, st, now, &unsent{version, text})
+		return
+	}
+	http.Redirect(w, r, "/admin?date="+e.Date, http.StatusSeeOther)
 }
 
 func downloadSubmission(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *store.Store) {
@@ -248,16 +329,16 @@ func seenLines(seen []time.Time, now time.Time, isToday bool) []string {
 		return []string{"The reminder app was not seen this day."}
 	}
 	const why = ": closed, or the computer was off."
-	clock := func(t time.Time) string { return t.In(now.Location()).Format("15:04") }
+	hhmm := func(t time.Time) string { return t.In(now.Location()).Format("15:04") }
 	last := seen[len(seen)-1]
-	lines := []string{"First seen at " + clock(seen[0]) + ", last seen at " + clock(last) + "."}
+	lines := []string{"First seen at " + hhmm(seen[0]) + ", last seen at " + hhmm(last) + "."}
 	for i, t := range seen[1:] {
 		if t.Sub(seen[i]) > maxSeenGap {
-			lines = append(lines, "Not seen from "+clock(seen[i])+" to "+clock(t)+why)
+			lines = append(lines, "Not seen from "+hhmm(seen[i])+" to "+hhmm(t)+why)
 		}
 	}
 	if isToday && now.Sub(last) > maxSeenGap {
-		lines = append(lines, "Not seen since "+clock(last)+why)
+		lines = append(lines, "Not seen since "+hhmm(last)+why)
 	}
 	return lines
 }

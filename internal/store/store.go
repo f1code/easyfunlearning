@@ -38,6 +38,18 @@ CREATE TABLE IF NOT EXISTS submissions (
 	PRIMARY KEY (exercise_id, version)
 ) STRICT;
 
+-- The parent's comment on one version of an answer.
+CREATE TABLE IF NOT EXISTS comments (
+	exercise_id TEXT    NOT NULL,
+	version     INTEGER NOT NULL,
+	kind        TEXT    NOT NULL CHECK (kind IN ('nice', 'again')),
+	text        TEXT    NOT NULL,
+	sent_at     INTEGER NOT NULL,
+	seen_at     INTEGER, -- when the kid's page first showed it
+	PRIMARY KEY (exercise_id, version),
+	FOREIGN KEY (exercise_id, version) REFERENCES submissions(exercise_id, version)
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS events (
 	exercise_id TEXT    NOT NULL REFERENCES exercises(id) ON DELETE CASCADE,
 	kind        TEXT    NOT NULL CHECK (kind IN ('reminded', 'snoozed', 'started')),

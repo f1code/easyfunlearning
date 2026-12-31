@@ -39,7 +39,8 @@ The server is the only place that holds state shared between the parts. Authorin
 3. The parent approves it, and Claude Code publishes it.
 4. At 10:00, 13:00 and 16:00 the popup appears for that check-in's work, if it isn't submitted yet.
 5. The kid writes the answer in Obsidian, pastes it into the website and submits.
-6. In the evening the parent opens the admin page, reviews the day and downloads submissions if wanted.
+6. In the evening the parent opens the admin page, reviews the day, comments on answers and downloads submissions if wanted.
+7. The popup and the kid's pages show each comment. "Take another look" asks for a new answer; "Nice work" asks for nothing.
 
 A day with nothing published has no popups. There is no holiday calendar.
 
@@ -77,12 +78,30 @@ Checked in this order. The kid's page and the admin page use the same function. 
 - A boundary instant belongs to the later state: exactly at due time is "Due now", exactly at due time + 60 min is late, exactly at 19:00 is missing.
 - Submitting after 19:00 on the same day is allowed and counts as late, not missing.
 
+### Comments
+
+The parent comments on one version of an answer; each version has at most one comment.
+
+| Kind | Kid and parent see | Text | Means |
+|---|---|---|---|
+| `nice` | Nice work | Optional | For information |
+| `again` | Take another look | Required | Needs a new answer |
+
+- A comment changes no status: the work stays "Done", also in the count. Kid pages show no red or orange for comments.
+- Only a comment on the **latest** version marks the work. A new answer clears the mark; the old comment stays with its version. The same text again adds no version, so it clears nothing.
+- Commented work from earlier days returns to the kid's pages, where the kid can answer it again. "What the kid can see" says for how long.
+- `nice` is unopened until someone opens the exercise's kid page, from any computer. Sending it again makes it unopened again.
+
 ### What the kid can see
 
 - All of today's work from the start of the day, including parts not yet due. Any part can be submitted early.
 - Nothing from future days, not even by guessing a URL or calling the API.
 - Unfinished work from past days disappears from the kid's page and stays "Missing" for the parent. To have it done anyway, the parent adds it to a new day.
-- Finished work from past days disappears from the kid's pages too: an exercise page exists only on its own day.
+- Finished work from past days disappears from the kid's pages too, except while one of these holds:
+  - its latest version has the comment `again`, each day until the kid answers or the parent removes the comment
+  - its latest version has the comment `nice`, unopened or opened today
+  - the kid submitted a new answer to it today
+- An exercise page exists only on its own day and in those cases.
 
 ## 5. Exercise files
 
@@ -163,8 +182,9 @@ The repo's `CLAUDE.md` tells Claude Code how to plan a day:
 
 ### Kid pages (no login)
 
-- **Today** (`/`): date, how many are done, and one row per exercise with its status. "Due now" and "Late" come first, then upcoming, then done. The page reloads itself every minute. A small link at the bottom, "Install the reminder", downloads the zip below, also on days without work.
+- **Today** (`/`): date, how many are done, and one row per exercise with its status. "Due now" and "Late" come first, then "Take another look", upcoming and done. "Nice work" marks a done row. The count and the minutes left cover today's work only. A time on another day than today shows its date. The page reloads itself every minute. A small link at the bottom, "Install the reminder", downloads the zip below, also on days without work.
 - **Exercise** (`/e/<id>`):
+  - The comment on the latest version, above question and answer; comments on earlier versions show with their version
   - The question, with "Copy as Markdown"
   - A Markdown box with a preview rendered by the server (`POST /preview`), and a draft saved in the browser
   - Submit, which rejects an empty answer
@@ -176,12 +196,14 @@ Markdown rendering supports what Obsidian users commonly paste: tables, task lis
 ### Admin pages (password)
 
 - **Day** (`/admin` shows today, `/admin?date=YYYY-MM-DD` any day; a malformed date answers 400): how many are submitted and missing, and a table by check-in, then id.
-  - Columns: check-in, with the due time if publishing came later; work; first reminder; snoozes; first submission, with the last one if resubmitted; status in the parent's wording (section 4). `started` events don't show.
+  - Columns: check-in, with the due time if publishing came later; work; first reminder; snoozes; first submission, with the last one if resubmitted; status in the parent's wording (section 4), with the comment on the latest version. `started` events don't show.
   - "Previous day" and "Next day" go to the nearest day with exercises. The page doesn't reload itself.
   - The work links to its submission page. "Download the day" shows when the day has a submission; "Download everything" always.
 - Under the table, for today and past days: when the reminder app was first and last seen that day, midnight to midnight, and each gap longer than 10 minutes between two contacts. Today also counts the time since the last contact; a past day says nothing about the time after it. Word it neutrally: "closed, or the computer was off".
 - First reminder, snoozes and the lines about the reminder app carry the label "reported by the kid's computer" (section 1).
 - **Submission** (`/admin/e/<id>`, any date): status in the parent's wording, the latest answer rendered and as raw Markdown, `parent_notes`, the question, and earlier versions, newest first. Without a submission: "Not submitted."
+  - Under the latest answer, a form for the comment (section 4), Markdown and math as in answers: `Nice work`, `Take another look`, and `Remove` if a comment exists. It then returns to the exercise's day. A sent comment shows above the box with its kind and time, rendered as the kid sees it; the form has no preview.
+  - `POST /admin/e/<id>/comment` takes `version`, `kind` (`nice`, `again` or `remove`) and `text`. A blank `again` answers 422. If the kid submitted a newer answer meanwhile, it changes nothing and answers 409 with that answer, a notice and the typed text.
 - **Download**: files and zip layout as `efl pull` writes them (section 6), so without `parent_notes`.
   - `/admin/e/<id>/download`: the latest version as `<id>.md`; 404 without a submission
   - `/admin/submissions.zip`: everything, as `submissions.zip`; with `?date=YYYY-MM-DD` that day's, as `submissions-<date>.zip`. A malformed date answers 400; nothing submitted gives an empty zip.
@@ -192,6 +214,7 @@ SQLite, one file:
 
 - **exercises**: the fields in section 5, plus date, body, first published time and updated time
 - **submissions**: exercise id, version, answer, a copy of the question as it was, submitted time
+- **comments**: exercise id, version, kind (`nice`, `again`), text, sent time, seen time
 - **events**: exercise id, kind (`reminded`, `snoozed`, `started`), time
 - **checkins_seen**: times the reminder app contacted the server
 
@@ -201,7 +224,7 @@ Store times as Unix seconds, UTC, and convert them for display.
 
 | Method and path | Access | Purpose |
 |---|---|---|
-| `GET /api/today` | open | Settings, server time, and today's exercises with status and question; records "last seen" |
+| `GET /api/today` | open | Settings, server time, today's exercises with status and question, and comments; records "last seen" |
 | `POST /api/events` | open | `reminded`, `snoozed`, `started`, for a list of today's exercises |
 | `POST /preview` | open | Renders Markdown for the answer preview |
 | `POST /api/publish` | token | Create or update a day |
@@ -212,6 +235,7 @@ Kid pages are rendered on the server and never call `/api/today`, so every call 
 
 - Token routes take `Authorization: Bearer <token>`.
 - `POST /api/publish` takes `{"date": …, "files": [{"name": …, "content": …}]}`. It answers with the ids created, updated, unchanged and those on the server that the request lacks. On any problem it stores nothing and answers with every problem as file, field and message.
+- `comments` in `/api/today` lists each `again` and each unopened `nice` on a latest version, today's and earlier: `exercise_id`, `title`, `subject`, `kind`, `label`, `sent_at`.
 - `POST /api/events` takes `{"kind": …, "exercise_ids": […]}` and stamps the server's time. An exercise of another day is "not found", like an unknown one.
 
 ### Security
@@ -221,7 +245,7 @@ Kid pages are rendered on the server and never call `/api/today`, so every call 
 - Slow down repeated wrong logins for everyone at once: every request arrives from Dokku's proxy, so the client address says nothing. The nth wrong password in a row refuses all logins for 2^(n-1) seconds, 60 at most. A refused login answers 429 with `Retry-After`; the password goes unchecked. A right password returns the count to 0. So does a restart, which needs Dokku access: accepted. Anyone on the home network can keep logins refused: accepted, the parent sees it.
 - Password hash, API token and session key are Dokku config values, never in the repo. The server refuses to start without `EFL_API_TOKEN`, a well-formed `EFL_ADMIN_HASH` and an `EFL_SESSION_KEY` of 32 characters or more.
 - Session cookie `efl_session`: `Path=/admin`, `Secure`, `HttpOnly`, `SameSite=Lax`, 30 days from login; use does not extend it. It holds its expiry and an HMAC-SHA256 of it under `EFL_SESSION_KEY`. The server stores no sessions: logout clears the cookie in that browser only, and a copied cookie stays valid until it expires. A new `EFL_SESSION_KEY` ends every session.
-- Every `/admin` route except `/admin/login` needs the session. No CSRF token: `SameSite=Lax` keeps the cookie off cross-site POSTs, and admin routes other than login and logout are GETs that change nothing.
+- Every `/admin` route except `/admin/login` needs the session. No CSRF token: `SameSite=Lax` keeps the cookie off cross-site POSTs, and admin GETs change nothing.
 - Serve all fonts, scripts and styles locally. That includes KaTeX and the mockup's font (Schibsted Grotesk, which the mockup loads from Google Fonts).
 - Every response carries `Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'`. KaTeX sets inline styles. The header backs up the renderer's escaping and stops remote images in answers.
 - Cap request bodies at 200 KB.
@@ -314,41 +338,49 @@ screen = "HDMI-A-1"
 ### When it appears
 
 - It contacts the server at start, then every minute. A request that gets no data for 10 seconds counts as failed.
-- It appears when at least one exercise is "Due now" or "Late", is not submitted, and no quiet time is running.
+- It appears when no quiet time is running and at least one exercise is "Due now" or "Late", or has a comment to show.
 - If the computer was off at check-in time, it appears within a few minutes after login.
 - Unfinished work from an earlier check-in joins the next one in **one** popup, oldest first.
 - Work submitted early causes no popup.
-- It stops at `missing_after`.
+- For due work it stops at `missing_after`. Comments have no hours.
+- An `again` comment returns like due work, until the kid submits a new answer.
+- A `nice` comment shows in one popup and counts as shown when that closes. The app keeps this in memory by exercise and sent time, so an edited comment shows again.
 - If the server can't be reached, it stays silent and keeps trying: an open popup keeps its content, a closed one stays closed. An answer that lacks an expected field counts as a failed request; the app writes an error to its own log.
 - The server's status decides; the app compares no deadline.
 - It sends `reminded` once per exercise, when a popup first lists it.
 - It sends each event once; if that fails, it logs the failure and drops the event.
-- The app keeps quiet time and the exercises already reported as `reminded` in memory only. After a restart, the popup shows at the first answer with due work.
+- The app keeps quiet time and the exercises already reported as `reminded` in memory only. After a restart, the popup shows at the first answer with due work or a comment; a `nice` comment only if still unopened.
 
 ### What it shows
 
-Fullscreen on the second monitor, as in the mockup: the due work on top, then the rest of the day. Titles only; the question stays on the website. With several exercises due, it lists them all in smaller type, oldest first; five fit a 1920×1080 screen, and more shrink to fit.
+Fullscreen on the second monitor, as in the mockup: the due work on top, then comments, then the rest of the day. Titles only; the question and the comment's text stay on the website. With several entries, it lists them all in smaller type, oldest first; five fit a 1920×1080 screen, and more shrink to fit. Long lists of titles wrap.
 
 | Part | Text |
 |---|---|
-| Heading | `Your 13:00 check-in` if every due exercise has that check-in, else `Your check-ins` |
+| Heading | `Your 13:00 check-in` if every due exercise has that check-in, else `Your check-ins`; `About your work` without due work |
 | Due exercise, "Due now" | Title, `French, 15 min. Late after 14:00.` |
 | Due exercise, "Late" | Title, `French, 15 min. Late.` |
+| Each `again` comment | Exercise title, `French. Take another look.` |
+| All `nice` comments, one entry | `Nice work`, the exercise titles |
 | Rest of the day, not due yet | `Due at 16:00`, title |
+| Rest of the day, `missing` | `Late`, title |
 | Rest of the day, submitted | `Done at 10:25`, title |
-| Snooze button | `5 more minutes`, from `snooze_minutes`; `1 more minute` for 1 |
+| First button | `Start`; `Open` without due work |
+| Second button | `5 more minutes`, from `snooze_minutes`; `1 more minute` for 1; `Close` if the popup holds only `nice` comments |
+
+The rest of the day leaves out exercises the entries name.
 
 Times print as the server writes them, in its timezone.
 
 | Action | Result |
 |---|---|
-| **Start** | Opens the exercise in the browser, or the Today page if several are due; closes the popup; quiet for 30 minutes. Logs `started` for each due exercise |
-| **5 more minutes** | Closes, returns after 5 minutes; no limit; each press is logged |
+| **Start**, **Open** | Opens the exercise in the browser, or the Today page if the popup names several; closes the popup; quiet for 30 minutes, or 5 if it held only `nice` comments. Logs `started` for each due exercise |
+| **5 more minutes**, **Close** | Closes, returns after 5 minutes; no limit; logs `snoozed` for each due exercise |
 | Closing it another way | Counts as "5 more minutes" |
 
 The popup has no "Copy as Markdown" button, unlike the mockup. The exercise page has one, and copying from a window without focus is unreliable under Wayland.
 
-Quiet time runs its full length; a new check-in doesn't cut it short. With the defaults, that check-in's popup comes at most 30 minutes late, inside the on-time hour. If the work is submitted while the popup is open, it closes by itself within a minute; a click that arrives after that does nothing.
+Quiet time runs its full length; a new check-in doesn't cut it short. With the defaults, that check-in's popup comes at most 30 minutes late, inside the on-time hour; a comment waits as long. If the work is submitted while the popup is open, it closes by itself within a minute; a click that arrives after that does nothing.
 
 The app measures snooze and quiet time on the computer's own clock, and time asleep counts. The popup returns at the first contact with the server after they end, so up to a minute later.
 
@@ -423,8 +455,9 @@ Step 0 decided how the popup is built. Each later step is usable on its own.
 2. **Authoring:** the `efl` commands and `CLAUDE.md`
 3. **Admin:** login, day table, submission view, downloads
 4. **Reminder:** the popup logic, then the KDE window
+5. **Comments:** the parent's comments on answers
 
-Later, if wanted: parent comments on answers, streaks, more kids, sending answers straight from Obsidian, callouts, `efl status`.
+Later, if wanted: streaks, more kids, sending answers straight from Obsidian, callouts, `efl status`.
 
 ## 11. Acceptance checks
 
@@ -436,10 +469,12 @@ Later, if wanted: parent comments on answers, streaks, more kids, sending answer
 - Work for tomorrow is not reachable from any open page or API route
 - `parent_notes` never appears in any open page or API response
 - An invalid file blocks the whole day's publish
-- A `<script>` in an answer is shown as text on the admin page, also inside `$...$` and `$$...$$`
+- A `<script>` in an answer is shown as text on the admin page, also inside `$...$` and `$$...$$`; the same for a comment, on the kid page too
+- A comment's mark appears, and a new answer clears it; commented work from earlier days returns and goes as section 4 says; other earlier work stays unknown
+- A comment on an answer the kid has replaced meanwhile is refused, with its text kept
 - `a<b>c` in an answer renders with all five characters
 - The server refuses settings where a check-in's late time falls after `missing_after`
-- Popup logic, with a fake clock: snooze, start, early submission, late login, two unfinished check-ins, several exercises due at once, server unreachable
+- Popup logic, with a fake clock: snooze, start, early submission, late login, two unfinished check-ins, several exercises due at once, server unreachable, both kinds of comment with and without due work
 
 **By hand, on the server**
 

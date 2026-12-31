@@ -32,6 +32,15 @@ type todayExercise struct {
 	Question    string          `json:"question"`
 }
 
+type todayComment struct {
+	ExerciseID string    `json:"exercise_id"`
+	Title      string    `json:"title"`
+	Subject    string    `json:"subject"`
+	Kind       string    `json:"kind"`
+	Label      string    `json:"label"`
+	SentAt     time.Time `json:"sent_at"`
+}
+
 func apiToday(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *store.Store, now time.Time) {
 	// efl sends the token, the reminder never has it.
 	if !hasToken(r, cfg.APIToken) {
@@ -41,13 +50,22 @@ func apiToday(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st 
 		}
 	}
 	date := now.Format(time.DateOnly)
-	day, err := st.KidExercises(date)
+	open, err := st.OpenToKid(date, dayStart(now, cfg.Location))
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	exercises := []todayExercise{} // JSON [], not null
-	for _, e := range day {
+	exercises, comments := []todayExercise{}, []todayComment{} // JSON [], not null
+	for _, e := range open {
+		if c := e.Comment; c != nil && (c.Kind == store.Again || !c.Seen) {
+			comments = append(comments, todayComment{
+				ExerciseID: e.ID, Title: e.Title, Subject: e.Subject,
+				Kind: c.Kind, Label: commentLabels[c.Kind], SentAt: c.SentAt.In(cfg.Location),
+			})
+		}
+		if e.Date != date {
+			continue
+		}
 		row := newKidRow(e, now, cfg)
 		t := todayExercise{
 			ID: e.ID, Title: e.Title, Subject: e.Subject, Checkin: e.Checkin, Minutes: e.Minutes,
@@ -64,7 +82,8 @@ func apiToday(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st 
 		ServerTime time.Time         `json:"server_time"`
 		Date       string            `json:"date"`
 		Exercises  []todayExercise   `json:"exercises"`
-	}{cfg, now, date, exercises})
+		Comments   []todayComment    `json:"comments"`
+	}{cfg, now, date, exercises, comments})
 }
 
 func addEvents(w http.ResponseWriter, r *http.Request, st *store.Store, now time.Time) {

@@ -51,8 +51,20 @@ func reminderZip() ([]byte, error) {
 
 func page(name string) *template.Template {
 	return template.Must(template.New("layout.html").
-		Funcs(template.FuncMap{"markdown": render.HTML}).
+		Funcs(template.FuncMap{
+			"markdown": render.HTML,
+			"clock":    clock,
+			"label":    func(kind string) string { return commentLabels[kind] },
+		}).
 		ParseFS(templates, "templates/layout.html", "templates/"+name))
+}
+
+// clock names the day too if t falls on another day than reference.
+func clock(t, reference time.Time) string {
+	if t.Format(time.DateOnly) != reference.Format(time.DateOnly) {
+		return t.Format("15:04 on 2 January")
+	}
+	return t.Format("15:04")
 }
 
 func kidRoutes(mux *http.ServeMux, cfg settings.Settings, st *store.Store, now func() time.Time) {
@@ -61,9 +73,16 @@ func kidRoutes(mux *http.ServeMux, cfg settings.Settings, st *store.Store, now f
 	})
 	mux.HandleFunc("GET /e/{id}", func(w http.ResponseWriter, r *http.Request) {
 		now := now().In(cfg.Location)
-		if e, ok := todaysExercise(w, r, st, now); ok {
-			showExercise(w, r, cfg, st, now, e, http.StatusOK, "")
+		e, ok := openExercise(w, r, st, now)
+		if !ok {
+			return
 		}
+		// Before showExercise reads the comment: one that arrives in between stays unseen.
+		if err := st.MarkSeen(e.ID, now); err != nil {
+			serverError(w, r, err)
+			return
+		}
+		showExercise(w, r, cfg, st, now, e, http.StatusOK, "")
 	})
 	mux.HandleFunc("POST /e/{id}", func(w http.ResponseWriter, r *http.Request) {
 		submit(w, r, cfg, st, now().In(cfg.Location))
@@ -114,34 +133,44 @@ func (r kidRow) Done() bool     { return !r.FirstSubmitted.IsZero() }
 func (r kidRow) Upcoming() bool { return r.Status == exercise.NotDue }
 func (r kidRow) DueNow() bool   { return r.Status == exercise.DueNow }
 
+// Again reports that the parent asks for a new answer.
+func (r kidRow) Again() bool { return r.Comment != nil && r.Comment.Kind == store.Again }
+
 func (r kidRow) group() int {
 	switch {
-	case r.Done():
-		return 2
-	case r.Upcoming():
+	case r.Again():
 		return 1
+	case r.Done():
+		return 3
+	case r.Upcoming():
+		return 2
 	}
 	return 0
 }
 
 func showToday(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *store.Store, now time.Time) {
-	day, err := st.KidExercises(now.Format(time.DateOnly))
+	today := now.Format(time.DateOnly)
+	open, err := st.OpenToKid(today, dayStart(now, cfg.Location))
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
 	var rows []kidRow
-	done, minutesLeft := 0, 0
-	for _, e := range day {
+	total, done, minutesLeft := 0, 0, 0
+	for _, e := range open {
 		row := newKidRow(e, now, cfg)
 		rows = append(rows, row)
+		if e.Date != today {
+			continue
+		}
+		total++
 		if row.Done() {
 			done++
 		} else {
 			minutesLeft += e.Minutes
 		}
 	}
-	// Stable: the store's check-in order holds for done work and breaks ties.
+	// Stable: the store's order holds for done work and breaks ties.
 	slices.SortStableFunc(rows, func(a, b kidRow) int {
 		if c := cmp.Compare(a.group(), b.group()); c != 0 || a.Done() {
 			return c
@@ -149,19 +178,19 @@ func showToday(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st
 		return a.Due.Compare(b.Due)
 	})
 	writePage(w, r, http.StatusOK, todayPage, map[string]any{
-		"Now": now, "Rows": rows, "Done": done, "MinutesLeft": minutesLeft,
+		"Now": now, "Rows": rows, "Total": total, "Done": done, "MinutesLeft": minutesLeft,
 	})
 }
 
-// todaysExercise answers 404 itself, the same for an exercise of another day as
-// for an unknown id.
-func todaysExercise(w http.ResponseWriter, r *http.Request, st *store.Store, now time.Time) (store.KidExercise, bool) {
-	day, err := st.KidExercises(now.Format(time.DateOnly))
+// openExercise answers 404 itself, the same for an exercise that isn't open to the
+// kid as for an unknown id.
+func openExercise(w http.ResponseWriter, r *http.Request, st *store.Store, now time.Time) (store.KidExercise, bool) {
+	open, err := st.OpenToKid(now.Format(time.DateOnly), dayStart(now, now.Location()))
 	if err != nil {
 		serverError(w, r, err)
 		return store.KidExercise{}, false
 	}
-	for _, e := range day {
+	for _, e := range open {
 		if e.ID == r.PathValue("id") {
 			return e, true
 		}
@@ -177,9 +206,9 @@ func showExercise(w http.ResponseWriter, r *http.Request, cfg settings.Settings,
 		serverError(w, r, err)
 		return
 	}
-	data := map[string]any{"Exercise": newKidRow(e, now, cfg), "Problem": problem, "Answer": ""}
+	data := map[string]any{"Now": now, "Exercise": newKidRow(e, now, cfg), "Problem": problem, "Answer": ""}
 	if len(versions) > 0 {
-		data["Answer"], data["Earlier"] = versions[0].Answer, versions[1:]
+		data["Answer"], data["Comment"], data["Earlier"] = versions[0].Answer, versions[0].Comment, versions[1:]
 	}
 	writePage(w, r, code, exercisePage, data)
 }
@@ -189,12 +218,15 @@ func localVersions(st *store.Store, id string, loc *time.Location) ([]store.Vers
 	versions, err := st.Versions(id)
 	for i := range versions {
 		versions[i].SubmittedAt = versions[i].SubmittedAt.In(loc)
+		if c := versions[i].Comment; c != nil {
+			c.SentAt = c.SentAt.In(loc)
+		}
 	}
 	return versions, err
 }
 
 func submit(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *store.Store, now time.Time) {
-	e, ok := todaysExercise(w, r, st, now)
+	e, ok := openExercise(w, r, st, now)
 	if !ok {
 		return
 	}

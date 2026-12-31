@@ -15,12 +15,38 @@ type AdminExercise struct {
 // AdminExercise returns ErrNotFound for an unknown id.
 func (s *Store) AdminExercise(id string) (AdminExercise, error) {
 	var e AdminExercise
-	err := e.scan(s.db.QueryRow(`SELECT `+kidColumns+`, parent_notes FROM exercises WHERE id = ?`, id).Scan,
+	err := e.scan(s.db.QueryRow(`SELECT `+kidColumns+`, parent_notes FROM `+kidFrom+` WHERE id = ?`, id).Scan,
 		&e.ParentNotes)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
 	return e, err
+}
+
+// SetComment replaces any comment on that version and counts as unseen. It stores
+// nothing and returns false if version is not the latest.
+func (s *Store) SetComment(exerciseID string, version int, kind, text string, now time.Time) (bool, error) {
+	res, err := s.db.Exec(`INSERT INTO comments (exercise_id, version, kind, text, sent_at)
+		SELECT ?1, ?2, ?3, ?4, ?5 WHERE ?2 = (SELECT max(version) FROM submissions WHERE exercise_id = ?1)
+		ON CONFLICT DO UPDATE SET kind = excluded.kind, text = excluded.text, sent_at = excluded.sent_at, seen_at = NULL`,
+		exerciseID, version, kind, text, now.Unix())
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// RemoveComment removes nothing and returns false if version is not the latest. It
+// returns true without a comment too, so that a double click does no harm.
+func (s *Store) RemoveComment(exerciseID string, version int) (latest bool, err error) {
+	err = s.db.QueryRow(`SELECT ? IS (SELECT max(version) FROM submissions WHERE exercise_id = ?)`,
+		version, exerciseID).Scan(&latest)
+	if err != nil || !latest {
+		return false, err
+	}
+	_, err = s.db.Exec(`DELETE FROM comments WHERE exercise_id = ? AND version = ?`, exerciseID, version)
+	return err == nil, err
 }
 
 // EventSummary is what the reminder reported for one exercise.
