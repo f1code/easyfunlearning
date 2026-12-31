@@ -75,7 +75,7 @@ func TestDayStatuses(t *testing.T) {
 	s.at(today + " 13:05")
 	s.wantStatuses("a on_time", "b submitted_late", "c late", "d due_now", "e not_due")
 	s.wantTable("/admin",
-		"10:00 T: a French, 15 min None 0 09:00 On time",
+		"10:00 T: a French, 15 min None 0 09:00 last 11:00 On time",
 		"10:00 T: b French, 15 min None 0 11:00 Late",
 		"10:00 T: c French, 15 min None 0 Not yet Late, not submitted",
 		"13:00 T: d French, 15 min None 0 Not yet Due now",
@@ -86,7 +86,7 @@ func TestDayStatuses(t *testing.T) {
 	s.at(today + " 19:00")
 	s.wantStatuses("a on_time", "b submitted_late", "c missing", "d missing", "e missing")
 	s.wantTable("/admin",
-		"10:00 T: a French, 15 min None 0 09:00 On time",
+		"10:00 T: a French, 15 min None 0 09:00 last 11:00 On time",
 		"10:00 T: b French, 15 min None 0 11:00 Late",
 		"10:00 T: c French, 15 min None 0 Not yet Missing",
 		"13:00 T: d French, 15 min None 0 Not yet Missing",

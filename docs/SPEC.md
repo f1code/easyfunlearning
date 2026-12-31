@@ -176,7 +176,7 @@ Markdown rendering supports what Obsidian users commonly paste: tables, task lis
 ### Admin pages (password)
 
 - **Day** (`/admin` shows today, `/admin?date=YYYY-MM-DD` any day; a malformed date answers 400): how many are submitted and missing, and a table by check-in, then id.
-  - Columns: check-in, with the due time if publishing came later; work; first reminder; snoozes; first submission; status in the parent's wording (section 4). `started` events don't show.
+  - Columns: check-in, with the due time if publishing came later; work; first reminder; snoozes; first submission, with the last one if resubmitted; status in the parent's wording (section 4). `started` events don't show.
   - "Previous day" and "Next day" go to the nearest day with exercises. The page doesn't reload itself.
   - The work links to its submission page. "Download the day" shows when the day has a submission; "Download everything" always.
 - Under the table, for today and past days: when the reminder app was first and last seen that day, midnight to midnight, and each gap longer than 10 minutes between two contacts. Today also counts the time since the last contact; a past day says nothing about the time after it. Word it neutrally: "closed, or the computer was off".

@@ -38,7 +38,7 @@
 <th scope="row"><a href="/admin/e/{{.ID}}">{{.Title}}</a> <small>{{.Subject}}, {{.Minutes}} min</small></th>
 <td>{{if .FirstReminded.IsZero}}None{{else}}{{.FirstReminded.Format "15:04"}}{{end}}</td>
 <td class="number">{{.Snoozed}}</td>
-<td>{{if .Done}}{{.FirstSubmittedAt.Format "15:04"}}{{else}}Not yet{{end}}</td>
+<td>{{if .Done}}{{.FirstSubmittedAt.Format "15:04"}}{{if not (.LastSubmittedAt.Equal .FirstSubmittedAt)}} <small>last {{.LastSubmittedAt.Format "15:04"}}</small>{{end}}{{else}}Not yet{{end}}</td>
 <td><span class="badge {{.Status}}">{{.ParentStatus}}</span></td>
 </tr>
 {{end}}
