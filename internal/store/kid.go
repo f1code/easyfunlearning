@@ -1,6 +1,8 @@
 package store
 
 import (
+	"database/sql"
+	"errors"
 	"slices"
 	"time"
 )
@@ -82,10 +84,20 @@ func (s *Store) KidExercises(date string) ([]KidExercise, error) {
 	return s.kidExercises("date = ?", date)
 }
 
-// OpenToKid returns what the kid may open on date, which starts at dayStart, ordered
-// by date, check-in and id: that day's exercises, and earlier ones with a comment to
-// read or answer. Work stays for the rest of the day in which the kid opened
-// a "nice" comment or submitted again.
+// KidExercise returns ErrNotFound for an unknown id and for an exercise after date.
+func (s *Store) KidExercise(id, date string) (KidExercise, error) {
+	var e KidExercise
+	err := e.scan(s.db.QueryRow(`SELECT `+kidColumns+` FROM `+kidFrom+` WHERE id = ? AND date <= ?`, id, date).Scan)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return e, err
+}
+
+// OpenToKid returns the kid's list on date, which starts at dayStart, ordered by date,
+// check-in and id: that day's exercises, and earlier ones with a comment to read or
+// answer. Earlier work stays for the rest of the day in which the kid opened a "nice"
+// comment or submitted an answer.
 func (s *Store) OpenToKid(date string, dayStart time.Time) ([]KidExercise, error) {
 	return s.kidExercises(`date = ?1 OR date < ?1 AND (
 		c.kind = 'again'

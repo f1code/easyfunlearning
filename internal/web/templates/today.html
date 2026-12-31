@@ -1,14 +1,22 @@
-{{define "title"}}Today's work{{end}}
-{{define "head"}}<meta http-equiv="refresh" content="60">{{end}}
+{{define "title"}}{{if .Past}}{{.Day.Format "Monday 2 January"}}{{else}}Today's work{{end}}{{end}}
+{{/* url: past midnight, /?date= with today's date would show yesterday. */ -}}
+{{define "head"}}{{if not .Past}}<meta http-equiv="refresh" content="60; url=/">{{end}}{{end}}
 {{define "main"}}
 <main class="today">
 <header>
 <div>
-<h1>{{.Now.Format "Monday 2 January"}}</h1>
-{{if .Total}}<p class="muted">{{.Done}} of {{.Total}} done, about {{.MinutesLeft}} minutes left</p>{{end}}
+<h1>{{.Day.Format "Monday 2 January"}}</h1>
+{{if .Total}}<p class="muted">{{.Done}} of {{.Total}} done{{if not .Past}}, about {{.MinutesLeft}} minutes left{{end}}</p>{{end}}
 </div>
-<p class="time">{{.Now.Format "15:04"}}</p>
+{{if not .Past}}<p class="time">{{.Now.Format "15:04"}}</p>{{end}}
 </header>
+{{if or .Previous .Past}}
+<nav class="actions" aria-label="Days">
+{{if .Previous}}<a class="button" href="/?date={{.Previous}}">Previous day</a>{{end}}
+{{if .Next}}<a class="button" href="/?date={{.Next}}">Next day</a>{{end}}
+{{if .Past}}<a class="button" href="/">Today</a>{{end}}
+</nav>
+{{end}}
 {{if .Rows}}
 {{/* role: Safari drops list semantics with list-style none. */ -}}
 <ul class="rows" role="list">
@@ -41,10 +49,10 @@
 {{end}}
 {{end}}
 </ul>
-{{if .Total}}<p class="muted">Finish something early and its reminder won't pop up.</p>{{end}}
+{{if and .Total (not .Past)}}<p class="muted">Finish something early and its reminder won't pop up.</p>{{end}}
 {{else}}
-<p>Nothing for today.</p>
+<p>Nothing for {{if .Past}}this day{{else}}today{{end}}.</p>
 {{end}}
-<a class="install" href="/reminder.zip">Install the reminder</a>
+{{if not .Past}}<a class="install" href="/reminder.zip">Install the reminder</a>{{end}}
 </main>
 {{end}}

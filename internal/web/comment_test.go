@@ -125,8 +125,6 @@ func TestCommentOnEarlierWork(t *testing.T) {
 	if got := text(s.get("/")); strings.Contains(got, " done, about") || strings.Contains(got, "Nothing for today") {
 		t.Errorf("only earlier work:\n%s", got)
 	}
-	s.wantCode(s.do("GET", "/e/plain", ""), 404)
-	s.wantCode(s.answer("plain", "y"), 404)
 
 	// Today's count leaves earlier work out.
 	s.wantCode(s.publish(today, file("new", "10:00")), 200)
@@ -141,7 +139,6 @@ func TestCommentOnEarlierWork(t *testing.T) {
 
 	s.at(tomorrow + " 00:00")
 	s.wantRows(againRow)
-	s.wantCode(s.do("GET", "/e/nice", ""), 404)
 	s.wantCode(s.answer("again", "y"), 303)
 	s.wantText("/e/again", "Done, submitted at 00:00")
 	s.wantRows("Done T: again French, submitted at 00:00 See my answer")
@@ -153,7 +150,11 @@ func TestCommentOnEarlierWork(t *testing.T) {
 
 	s.at("2026-12-31 00:00")
 	s.wantRows()
-	s.wantCode(s.do("GET", "/e/again", ""), 404)
+	s.wantRowsAt("/?date="+yesterday,
+		"Done T: again French, submitted at 00:00 on 30 December See my answer",
+		niceRow,
+		"Done T: plain French, submitted at 09:00 on 28 December See my answer")
+	s.wantText("/e/nice", "Nice work good")
 }
 
 func TestCommentAPIShape(t *testing.T) {

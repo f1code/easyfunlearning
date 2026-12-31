@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"embed"
+	"errors"
 	"html/template"
 	"io"
 	"net/http"
@@ -69,7 +70,7 @@ func clock(t, reference time.Time) string {
 
 func kidRoutes(mux *http.ServeMux, cfg settings.Settings, st *store.Store, now func() time.Time) {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		showToday(w, r, cfg, st, now().In(cfg.Location))
+		showKidDay(w, r, cfg, st, now().In(cfg.Location))
 	})
 	mux.HandleFunc("GET /e/{id}", func(w http.ResponseWriter, r *http.Request) {
 		now := now().In(cfg.Location)
@@ -148,19 +149,42 @@ func (r kidRow) group() int {
 	return 0
 }
 
-func showToday(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *store.Store, now time.Time) {
+// showKidDay shows today, or the past day in the query.
+func showKidDay(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *store.Store, now time.Time) {
 	today := now.Format(time.DateOnly)
-	open, err := st.OpenToKid(today, dayStart(now, cfg.Location))
+	date, day, ok := queryDay(w, r, today)
+	if !ok {
+		return
+	}
+	if date > today {
+		http.NotFound(w, r)
+		return
+	}
+	var exercises []store.KidExercise
+	var err error
+	if date == today {
+		exercises, err = st.OpenToKid(today, dayStart(now, cfg.Location))
+	} else {
+		exercises, err = st.KidExercises(date)
+	}
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
+	previous, next, err := st.NeighbourDays(date)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if next > today {
+		next = ""
+	}
 	var rows []kidRow
 	total, done, minutesLeft := 0, 0, 0
-	for _, e := range open {
+	for _, e := range exercises {
 		row := newKidRow(e, now, cfg)
 		rows = append(rows, row)
-		if e.Date != today {
+		if e.Date != date {
 			continue
 		}
 		total++
@@ -178,25 +202,22 @@ func showToday(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st
 		return a.Due.Compare(b.Due)
 	})
 	writePage(w, r, http.StatusOK, todayPage, map[string]any{
-		"Now": now, "Rows": rows, "Total": total, "Done": done, "MinutesLeft": minutesLeft,
+		"Now": now, "Day": day, "Past": date < today, "Previous": previous, "Next": next,
+		"Rows": rows, "Total": total, "Done": done, "MinutesLeft": minutesLeft,
 	})
 }
 
-// openExercise answers 404 itself, the same for an exercise that isn't open to the
-// kid as for an unknown id.
+// openExercise answers an error itself and then returns false. A future exercise gets
+// the same 404 as an unknown id.
 func openExercise(w http.ResponseWriter, r *http.Request, st *store.Store, now time.Time) (store.KidExercise, bool) {
-	open, err := st.OpenToKid(now.Format(time.DateOnly), dayStart(now, now.Location()))
-	if err != nil {
+	e, err := st.KidExercise(r.PathValue("id"), now.Format(time.DateOnly))
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		http.NotFound(w, r)
+	case err != nil:
 		serverError(w, r, err)
-		return store.KidExercise{}, false
 	}
-	for _, e := range open {
-		if e.ID == r.PathValue("id") {
-			return e, true
-		}
-	}
-	http.NotFound(w, r)
-	return store.KidExercise{}, false
+	return e, err == nil
 }
 
 func showExercise(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *store.Store, now time.Time,
@@ -206,7 +227,8 @@ func showExercise(w http.ResponseWriter, r *http.Request, cfg settings.Settings,
 		serverError(w, r, err)
 		return
 	}
-	data := map[string]any{"Now": now, "Exercise": newKidRow(e, now, cfg), "Problem": problem, "Answer": ""}
+	data := map[string]any{"Now": now, "Exercise": newKidRow(e, now, cfg), "Problem": problem, "Answer": "",
+		"Past": e.Date < now.Format(time.DateOnly)}
 	if len(versions) > 0 {
 		data["Answer"], data["Comment"], data["Earlier"] = versions[0].Answer, versions[0].Comment, versions[1:]
 	}

@@ -72,11 +72,11 @@ Checked in this order. The kid's page and the admin page use the same function. 
 | `not_due` | Not submitted, before due time | Due at 13:00 | Not due yet |
 | `due_now` | Not submitted, within 60 min of due time | Due now | Due now |
 | `late` | Not submitted, after that | Late | Late, not submitted |
-| `missing` | Not submitted, after 19:00 or on a past day | Late (today only) | Missing |
+| `missing` | Not submitted, after 19:00 or on a past day | Late | Missing |
 
 - The **first** submission decides on time or late. Resubmitting never changes that status. The kid pages show the time of the **last** submission.
 - A boundary instant belongs to the later state: exactly at due time is "Due now", exactly at due time + 60 min is late, exactly at 19:00 is missing.
-- Submitting after 19:00 on the same day is allowed and counts as late, not missing.
+- Submitting after 19:00 or on a later day is allowed and counts as late, not missing.
 
 ### Comments
 
@@ -89,19 +89,18 @@ The parent comments on one version of an answer; each version has at most one co
 
 - A comment changes no status: the work stays "Done", also in the count. Kid pages show no red or orange for comments.
 - Only a comment on the **latest** version marks the work. A new answer clears the mark; the old comment stays with its version. The same text again adds no version, so it clears nothing.
-- Commented work from earlier days returns to the kid's pages, where the kid can answer it again. "What the kid can see" says for how long.
+- Commented work from earlier days returns to the kid's Today page. "What the kid can see" says for how long.
 - `nice` is unopened until someone opens the exercise's kid page, from any computer. Sending it again makes it unopened again.
 
 ### What the kid can see
 
 - All of today's work from the start of the day, including parts not yet due. Any part can be submitted early.
 - Nothing from future days, not even by guessing a URL or calling the API.
-- Unfinished work from past days disappears from the kid's page and stays "Missing" for the parent. To have it done anyway, the parent adds it to a new day.
-- Finished work from past days disappears from the kid's pages too, except while one of these holds:
+- All past work, on the page of its day. The kid can answer it or change an answer there, without a time limit. Unfinished work stays "Missing" for the parent until the kid submits it, then turns "Late".
+- Today's list leaves out work from past days, except while one of these holds:
   - its latest version has the comment `again`, each day until the kid answers or the parent removes the comment
   - its latest version has the comment `nice`, unopened or opened today
-  - the kid submitted a new answer to it today
-- An exercise page exists only on its own day and in those cases.
+  - the kid submitted an answer to it today
 
 ## 5. Exercise files
 
@@ -183,7 +182,9 @@ The repo's `CLAUDE.md` tells Claude Code how to plan a day:
 ### Kid pages (no login)
 
 - **Today** (`/`): date, how many are done, and one row per exercise with its status. "Due now" and "Late" come first, then "Take another look", upcoming and done. "Nice work" marks a done row. The count and the minutes left cover today's work only. A time on another day than today shows its date. The page reloads itself every minute. A small link at the bottom, "Install the reminder", downloads the zip below, also on days without work.
-- **Exercise** (`/e/<id>`):
+- **Past day** (`/?date=YYYY-MM-DD`): that day's date, how many are done, and its rows, unfinished work first as "Late". No clock, minutes left, reload or reminder link. A malformed date answers 400, a future one 404; today's date shows Today.
+  - "Previous day" and "Next day", also on Today, go to the nearest day with exercises, never past today. A past day also links to "Today".
+- **Exercise** (`/e/<id>`, today or earlier; the back link goes to its day):
   - The comment on the latest version, above question and answer; comments on earlier versions show with their version
   - The question, with "Copy as Markdown"
   - A Markdown box with a preview rendered by the server (`POST /preview`), and a draft saved in the browser
@@ -474,7 +475,8 @@ Later, if wanted: streaks, more kids, sending answers straight from Obsidian, ca
 - `parent_notes` never appears in any open page or API response
 - An invalid file blocks the whole day's publish
 - A `<script>` in an answer is shown as text on the admin page, also inside `$...$` and `$$...$$`; the same for a comment, on the kid page too
-- A comment's mark appears, and a new answer clears it; commented work from earlier days returns and goes as section 4 says; other earlier work stays unknown
+- A comment's mark appears, and a new answer clears it; commented work from earlier days returns to Today and goes as section 4 says
+- Work missed on a past day can still be answered: the parent sees "Late", today's count stays
 - A comment on an answer the kid has replaced meanwhile is refused, with its text kept
 - `a<b>c` in an answer renders with all five characters
 - The server refuses settings where a default check-in's late time falls after `missing_after`, and exercises whose check-in does the same

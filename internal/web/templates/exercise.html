@@ -6,7 +6,8 @@
 <script defer src="/static/preview.js"></script>{{end}}
 {{define "main"}}
 <main class="exercise">
-<a class="back" href="/">Back to today</a>
+{{if .Past}}<a class="back" href="/?date={{.Exercise.Date}}">Back to {{.Exercise.Due.Format "Monday 2 January"}}</a>
+{{- else}}<a class="back" href="/">Back to today</a>{{end}}
 {{with .Exercise}}
 <header>
 <h1>{{.Title}}</h1>

@@ -41,8 +41,13 @@ func text(fragment string) string {
 
 func (s *site) wantRows(want ...string) {
 	s.t.Helper()
+	s.wantRowsAt("/", want...)
+}
+
+func (s *site) wantRowsAt(path string, want ...string) {
+	s.t.Helper()
 	var got []string
-	for _, row := range item.FindAllString(s.get("/"), -1) {
+	for _, row := range item.FindAllString(s.get(path), -1) {
 		got = append(got, text(row))
 	}
 	if !slices.Equal(got, want) {
@@ -81,7 +86,7 @@ func TestToday(t *testing.T) {
 		"Done T: d French, submitted at 10:25 See my answer",
 		"Done T: a French, submitted at 09:10 See my answer")
 	s.wantText("/", "Tuesday 29 December 2 of 4 done, about 30 minutes left 13:05")
-	if !strings.Contains(s.get("/"), `<meta http-equiv="refresh" content="60">`) {
+	if !strings.Contains(s.get("/"), `<meta http-equiv="refresh" content="60; url=/">`) {
 		t.Error("the page doesn't reload itself")
 	}
 
@@ -119,7 +124,7 @@ func TestExerciseStatusLine(t *testing.T) {
 	s.wantText("/e/a", "Done, submitted at 19:30")
 }
 
-func TestOtherDaysAreUnknown(t *testing.T) {
+func TestFutureDaysAreUnknown(t *testing.T) {
 	s := newSite(t, "2026-12-28 09:00")
 	s.wantCode(s.publish("2026-12-28", file("yesterday", "10:00")), 200)
 	s.wantCode(s.answer("yesterday", "x"), 303)
@@ -130,9 +135,10 @@ func TestOtherDaysAreUnknown(t *testing.T) {
 		if got := s.get("/"); !strings.Contains(got, "Nothing for today.") || strings.Contains(got, "/e/") {
 			t.Errorf("Today shows another day:\n%s", got)
 		}
+		s.wantCode(s.do("GET", "/?date="+tomorrow, ""), 404)
 		unknown := s.do("GET", "/e/unknown", "")
 		s.wantCode(unknown, 404)
-		for _, id := range []string{"yesterday", "tomorrow", "unknown"} {
+		for _, id := range []string{"tomorrow", "unknown"} {
 			for _, w := range []*httptest.ResponseRecorder{s.do("GET", "/e/"+id, ""), s.answer(id, "y"), s.answer(id, "")} {
 				if w.Code != 404 || w.Body.String() != unknown.Body.String() {
 					t.Errorf("%s: %d %s", id, w.Code, w.Body)
@@ -143,6 +149,72 @@ func TestOtherDaysAreUnknown(t *testing.T) {
 	if n := s.query("SELECT count(*) FROM submissions"); n != 1 {
 		t.Errorf("%d submissions, want 1", n)
 	}
+}
+
+func TestPastDay(t *testing.T) {
+	const earlier = "2026-12-24"
+	s := newSite(t, earlier+" 09:00")
+	s.wantCode(s.publish(earlier, file("old", "10:00")), 200)
+	s.wantCode(s.publish(yesterday, file("done", "10:00"), file("missed", "13:00")), 200)
+	s.wantCode(s.publish(tomorrow, file("later", "10:00")), 200)
+	s.at(yesterday + " 09:30")
+	s.wantCode(s.answer("done", "x"), 303)
+
+	s.at(today + " 09:00")
+	s.wantRowsAt("/?date="+yesterday,
+		"Late T: missed French, 15 min Start",
+		"Done T: done French, submitted at 09:30 on 28 December See my answer")
+	got := s.get("/?date=" + yesterday)
+	s.wantContains(text(got), "Monday 28 December 1 of 2 done Previous day Today Late")
+	for _, unwanted := range []string{"minutes left", "http-equiv", "Finish something early", "reminder.zip", "09:00", tomorrow} {
+		if strings.Contains(got, unwanted) {
+			t.Errorf("past day shows %q:\n%s", unwanted, got)
+		}
+	}
+	s.wantContains(s.get("/e/missed"), `href="/?date=`+yesterday+`">Back to Monday 28 December</a>`)
+
+	links := regexp.MustCompile(`href="(/\?date=[^"]*|/)"`)
+	for path, want := range map[string]string{
+		"/":                   "/?date=" + yesterday,
+		"/?date=" + today:     "/?date=" + yesterday,
+		"/?date=" + yesterday: "/?date=" + earlier + " /",
+		"/?date=2026-12-26":   "/?date=" + earlier + " /?date=" + yesterday + " /",
+		"/?date=" + earlier:   "/?date=" + yesterday + " /",
+	} {
+		var hrefs []string
+		for _, m := range links.FindAllStringSubmatch(s.get(path), -1) {
+			hrefs = append(hrefs, m[1])
+		}
+		if got := strings.Join(hrefs, " "); got != want {
+			t.Errorf("GET %s links to %q, want %q", path, got, want)
+		}
+	}
+	s.wantText("/?date=2026-12-26", "Nothing for this day.")
+	s.wantCode(s.do("GET", "/?date=2026-12-32", ""), 400)
+}
+
+func TestAnswerPastWork(t *testing.T) {
+	s := newSite(t, yesterday+" 09:00")
+	s.wantCode(s.publish(yesterday, file("done", "10:00"), file("missed", "13:00")), 200)
+	s.wantCode(s.answer("done", "x"), 303)
+	s.at(today + " 09:00")
+	s.wantCode(s.publish(today, file("new", "10:00")), 200)
+	s.wantRows("Due at 10:00 T: new French, 15 min Do it early")
+
+	s.wantCode(s.answer("missed", "y"), 303)
+	s.wantCode(s.answer("done", "better"), 303)
+	s.wantTable("/admin?date="+yesterday,
+		"10:00 T: done French, 15 min None 0 09:00 last 09:00 on 29 December On time",
+		"13:00 T: missed French, 15 min None 0 09:00 on 29 December Late")
+	s.wantContains(s.get("/e/done"), ">\nbetter</textarea>", "Version 1, submitted at 09:00 on 28 December")
+	s.wantText("/", "0 of 1 done, about 15 minutes left")
+	s.wantStatuses("new not_due")
+	s.wantRows(
+		"Due at 10:00 T: new French, 15 min Do it early",
+		"Done T: done French, submitted at 09:00 See my answer",
+		"Done T: missed French, submitted at 09:00 See my answer")
+	s.at(tomorrow + " 00:00")
+	s.wantRows()
 }
 
 func TestSubmit(t *testing.T) {

@@ -111,11 +111,7 @@ type dayView struct {
 
 func showDay(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *store.Store, now time.Time) {
 	today := now.Format(time.DateOnly)
-	date := today
-	if q := r.URL.Query(); q.Has("date") {
-		date = q.Get("date")
-	}
-	day, ok := parseDay(w, date)
+	date, day, ok := queryDay(w, r, today)
 	if !ok {
 		return
 	}
@@ -154,6 +150,17 @@ func showDay(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *
 		view.SeenLines = seenLines(seen, now, view.IsToday)
 	}
 	writePage(w, r, http.StatusOK, dayPage, view)
+}
+
+// queryDay reads ?date=, or takes today without one. It answers a malformed date
+// itself and then returns false.
+func queryDay(w http.ResponseWriter, r *http.Request, today string) (date string, day time.Time, ok bool) {
+	date = today
+	if q := r.URL.Query(); q.Has("date") {
+		date = q.Get("date")
+	}
+	day, ok = parseDay(w, date)
+	return date, day, ok
 }
 
 // parseDay answers a malformed date itself and then returns false.
