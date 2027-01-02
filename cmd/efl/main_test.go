@@ -146,7 +146,7 @@ func read(t *testing.T, name string) string {
 	return string(b)
 }
 
-const serverLine = "server: 2026-12-29 09:00 Europe/Brussels; check-ins 09:30, 13:00, 16:00; late after 60 min; missing after 19:00\n"
+const serverLine = "server: 2026-12-29 09:00 Europe/Brussels; default check-ins 09:30, 13:00, 16:00; late after 60 min; missing after 19:00\n"
 
 func TestCheck(t *testing.T) {
 	s := newSite(t)
@@ -158,15 +158,15 @@ func TestCheck(t *testing.T) {
 	writeExercise(t, today, "a", "09:30", "Q")
 	write(t, "exercises/"+today+"/notes.txt", "ignored")
 	writeExercise(t, tomorrow, "b", "13:00", "Q")
-	writeExercise(t, tomorrow, "c", "13:00", "Q")
+	writeExercise(t, tomorrow, "c", "14:15", "Q")
 	s.wantOutput(s.efl(0, "check", today), serverLine+today+": 1 exercises ok\n")
 	s.wantOutput(s.efl(0, "check"), serverLine+today+": 1 exercises ok\n"+tomorrow+": 2 exercises ok\n")
 
-	writeExercise(t, today, "bad", "10:00", "Q")
+	writeExercise(t, today, "bad", "18:01", "Q")
 	write(t, "exercises/"+today+"/typo.md",
 		"---\nid: typo\ntitle: T\nsubject: F\ncheckin: 13:00\nminutes: 5\nnote: x\n---\nQ\n")
 	s.wantOutput(s.efl(1, "check"), serverLine+
-		"exercises/"+today+"/bad.md: checkin: \"10:00\" is not one of 09:30, 13:00, 16:00\n"+
+		"exercises/"+today+"/bad.md: checkin: \"18:01\" + late_after_minutes (60) falls after missing_after (19:00)\n"+
 		"exercises/"+today+"/typo.md: note: unknown field\n"+
 		tomorrow+": 2 exercises ok\n")
 	s.wantOutput(s.stderr, "")
@@ -182,7 +182,7 @@ func TestPublish(t *testing.T) {
 	s.wantOutput(s.efl(1, "publish", today), "no exercises in exercises/"+today+"\n")
 
 	writeExercise(t, today, "a", "13:00", "Qa")
-	writeExercise(t, today, "b", "13:00", "Qb")
+	writeExercise(t, today, "b", "14:15", "Qb")
 	s.wantOutput(s.efl(0, "publish", today), "created: a, b\n")
 	s.wantStored(today, "a:Qa", "b:Qb")
 	s.wantOutput(s.efl(0, "publish", today), "unchanged: a, b\n")
@@ -198,9 +198,9 @@ func TestPublish(t *testing.T) {
 func TestPublishRefused(t *testing.T) {
 	s := newSite(t)
 	writeExercise(t, tomorrow, "a", "13:00", "Q")
-	writeExercise(t, tomorrow, "bad", "10:00", "Q")
+	writeExercise(t, tomorrow, "bad", "18:01", "Q")
 	s.wantOutput(s.efl(1, "publish", tomorrow), "exercises/"+tomorrow+
-		"/bad.md: checkin: \"10:00\" is not one of 09:30, 13:00, 16:00\nnothing published\n")
+		"/bad.md: checkin: \"18:01\" + late_after_minutes (60) falls after missing_after (19:00)\nnothing published\n")
 	s.wantOutput(s.stderr, "")
 	s.wantStored(tomorrow)
 

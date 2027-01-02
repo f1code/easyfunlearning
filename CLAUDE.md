@@ -12,11 +12,11 @@ CGO_ENABLED=0 go build ./...
 
 Applies when the parent describes work for a day. Run `efl` as `go run ./cmd/efl <command>` from the repo root.
 
-Start with `efl check`: its first line gives the server's time, check-ins and late rules. Plan from those.
+Start with `efl check`: its first line gives the server's time, default check-ins and late rules. Plan from those.
 
 Rules:
 
-1. Split the work across the check-ins in similar lengths, about 15 minutes each unless told otherwise. Put harder work earlier.
+1. Split the work across the default check-ins, or the times the parent names, in similar lengths, about 15 minutes each unless told otherwise. Put harder work earlier.
 2. Where the parent gave only a topic, write the actual questions.
 3. Put the answers in `parent_notes` only: the kid sees the whole body. Check them: solve each question again from the file.
 4. Show a table of check-in, work and minutes, and **wait for approval before publishing**.
@@ -45,7 +45,7 @@ Rewrite each sentence in the passé composé.
 ```
 
 - `id`: `<date>-<slug>`, in lowercase letters, digits and hyphens. The server refuses an id that exists on another day.
-- `checkin`: one of the server's. `minutes`: whole number, no quotes.
+- `checkin`: any HH:MM where check-in + late-after is no later than missing-after. `minutes`: whole number, no quotes.
 - The body is Markdown, with math as `$…$` and `$$…$$`.
 - `parent_notes` is the only optional field. Unknown fields fail.
 

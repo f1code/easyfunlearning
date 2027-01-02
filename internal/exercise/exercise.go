@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/f1code/easyfunlearning/internal/settings"
 )
 
 type Exercise struct {
@@ -59,14 +61,14 @@ var (
 // problem, so that publish can check them against stored data. Store them only if
 // there is no problem: a field with a problem may be blank. A bad date returns no
 // exercise.
-func ParseDay(date string, files []File, checkins []string) (exercises []Exercise, problems []Problem) {
+func ParseDay(date string, files []File, cfg settings.Settings) (exercises []Exercise, problems []Problem) {
 	_, dateErr := time.Parse(time.DateOnly, date)
 	if dateErr != nil {
 		problems = append(problems, Problem{"", "date", fmt.Sprintf("%q is not a date in YYYY-MM-DD", date)})
 	}
 	usedBy := map[string]string{} // id to file name
 	for _, f := range files {
-		e, found := parseFile(f, checkins)
+		e, found := parseFile(f, cfg)
 		if e.ID != "" {
 			if first, ok := usedBy[e.ID]; ok {
 				found = append(found, Problem{f.Name, "id", fmt.Sprintf("%q is already used by %s", e.ID, first)})
@@ -83,7 +85,7 @@ func ParseDay(date string, files []File, checkins []string) (exercises []Exercis
 	return exercises, problems
 }
 
-func parseFile(f File, checkins []string) (e Exercise, problems []Problem) {
+func parseFile(f File, cfg settings.Settings) (e Exercise, problems []Problem) {
 	fail := func(field, format string, args ...any) {
 		problems = append(problems, Problem{f.Name, field, fmt.Sprintf(format, args...)})
 	}
@@ -135,9 +137,11 @@ func parseFile(f File, checkins []string) (e Exercise, problems []Problem) {
 	e.Title = text("title", fm.Title, true)
 	e.Subject = text("subject", fm.Subject, true)
 	e.Checkin = text("checkin", fm.Checkin, true)
-	if e.Checkin != "" && !slices.Contains(checkins, e.Checkin) {
-		fail("checkin", "%q is not one of %s", e.Checkin, strings.Join(checkins, ", "))
-		e.Checkin = "" // DueAt panics on a malformed one
+	if e.Checkin != "" {
+		if err := cfg.ValidateCheckin(e.Checkin); err != nil {
+			fail("checkin", "%v", err)
+			e.Checkin = "" // DueAt panics on a malformed one
+		}
 	}
 	if n := fm.Minutes; n.ShortTag() == "!!null" {
 		fail("minutes", "required")

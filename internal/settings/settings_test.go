@@ -80,3 +80,16 @@ func TestRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateCheckin(t *testing.T) {
+	s := Settings{Checkins: []string{"10:00"}, LateAfterMinutes: 60, MissingAfter: "19:00"}
+	for checkin, ok := range map[string]bool{"14:15": true, "18:00": true, "18:01": false, "9:00": false, "": false} {
+		if err := s.ValidateCheckin(checkin); (err == nil) != ok {
+			t.Errorf("%q: %v", checkin, err)
+		}
+	}
+	s.MissingAfter = ""
+	if s.ValidateCheckin("00:00") == nil {
+		t.Error("a check-in passed without missing_after")
+	}
+}

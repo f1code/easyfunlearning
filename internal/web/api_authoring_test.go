@@ -201,7 +201,7 @@ func TestPublishRefuses(t *testing.T) {
 	s := newSite(t, today+" 09:00")
 	s.wantCode(s.publish(tomorrow, file("taken", "13:00")), 200)
 
-	s.wantProblems(s.publish(today, file("a", "13:00"), file("bad", "14:00"), file("taken", "13:00")),
+	s.wantProblems(s.publish(today, file("a", "13:00"), file("bad", "18:01"), file("taken", "13:00")),
 		"bad.md checkin", "taken.md id")
 	s.wantProblems(s.publish("2026-12-28", file("a", "13:00")), " date")
 	s.wantProblems(s.publish("soon", file("a", "13:00")), " date")
@@ -230,7 +230,7 @@ func TestPublishReportsEveryProblem(t *testing.T) {
 
 	s.at(today + " 18:01")
 	s.wantProblems(s.publish(today, noMinutes("taken", "13:00"), noMinutes("submitted", "13:00"),
-		noMinutes("late", "16:00"), file("bad", "14:00")),
+		noMinutes("late", "16:00"), file("bad", "18:01")),
 		"taken.md minutes", "submitted.md minutes", "late.md minutes", "bad.md checkin",
 		"taken.md id", "submitted.md id", "late.md checkin")
 }

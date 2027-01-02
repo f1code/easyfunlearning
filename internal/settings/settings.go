@@ -15,7 +15,7 @@ import (
 // Settings marshals to what the open API may show; everything else is json:"-".
 type Settings struct {
 	Timezone         string   `json:"timezone"`
-	Checkins         []string `json:"checkins"` // sorted, HH:MM
+	Checkins         []string `json:"checkins"` // defaults for planning a day; sorted, HH:MM
 	LateAfterMinutes int      `json:"late_after_minutes"`
 	MissingAfter     string   `json:"missing_after"` // HH:MM
 	SnoozeMinutes    int      `json:"snooze_minutes"`
@@ -79,8 +79,7 @@ func FromEnv(getenv func(string) string) (Settings, error) {
 	if len(s.SessionKey) < 32 {
 		fail("EFL_SESSION_KEY", errors.New("required, 32 characters or more"))
 	}
-	missing, err := minuteOfDay(s.MissingAfter)
-	if err != nil {
+	if _, err := minuteOfDay(s.MissingAfter); err != nil {
 		fail("EFL_MISSING_AFTER", err)
 	}
 	slices.Sort(s.Checkins)
@@ -96,13 +95,26 @@ func FromEnv(getenv func(string) string) (Settings, error) {
 		return Settings{}, errors.Join(errs...)
 	}
 
-	// The last check-in is the latest, so it decides for all.
-	last := s.Checkins[len(s.Checkins)-1]
-	if m, _ := minuteOfDay(last); s.LateAfterMinutes > missing-m {
-		return Settings{}, fmt.Errorf("EFL_CHECKINS: %s + EFL_LATE_AFTER_MINUTES (%d) falls after EFL_MISSING_AFTER (%s)",
-			last, s.LateAfterMinutes, s.MissingAfter)
+	// Separate from the loop above: it needs valid late rules.
+	for _, c := range s.Checkins {
+		if err := s.ValidateCheckin(c); err != nil {
+			return Settings{}, fmt.Errorf("EFL_CHECKINS, EFL_LATE_AFTER_MINUTES, EFL_MISSING_AFTER: %w", err)
+		}
 	}
 	return s, nil
+}
+
+// ValidateCheckin works without Location, which the CLI doesn't have.
+func (s Settings) ValidateCheckin(hhmm string) error {
+	checkin, err := minuteOfDay(hhmm)
+	if err != nil {
+		return err
+	}
+	missing, _ := minuteOfDay(s.MissingAfter) // FromEnv checked it; a malformed one reads as 0, which refuses all
+	if s.LateAfterMinutes > missing-checkin {
+		return fmt.Errorf("%q + late_after_minutes (%d) falls after missing_after (%s)", hhmm, s.LateAfterMinutes, s.MissingAfter)
+	}
+	return nil
 }
 
 func minuteOfDay(hhmm string) (int, error) {

@@ -114,7 +114,7 @@ func publish(w http.ResponseWriter, r *http.Request, cfg settings.Settings, st *
 	}
 
 	now = now.Truncate(time.Second) // as stored, so the too-late rule sees the due time everyone will see
-	day, problems := exercise.ParseDay(req.Date, req.Files, cfg.Checkins)
+	day, problems := exercise.ParseDay(req.Date, req.Files, cfg)
 	_, dateErr := time.Parse(time.DateOnly, req.Date)
 	if today := now.In(cfg.Location).Format(time.DateOnly); dateErr == nil && req.Date < today {
 		problems = append(problems, exercise.Problem{Field: "date", Message: req.Date + " is before today, " + today})

@@ -165,7 +165,7 @@ func check(c client, dates []string, out io.Writer) error {
 		return fmt.Errorf("GET /api/today: %w", err)
 	}
 	cfg := today.Settings // no Location: exercise.DueAt and TooLate would panic
-	fmt.Fprintf(out, "server: %s %s; check-ins %s; late after %d min; missing after %s\n",
+	fmt.Fprintf(out, "server: %s %s; default check-ins %s; late after %d min; missing after %s\n",
 		today.ServerTime.Format("2006-01-02 15:04"), cfg.Timezone, strings.Join(cfg.Checkins, ", "),
 		cfg.LateAfterMinutes, cfg.MissingAfter)
 
@@ -188,7 +188,7 @@ func check(c client, dates []string, out io.Writer) error {
 			failed = errReported
 			continue
 		}
-		if _, problems := exercise.ParseDay(date, files, cfg.Checkins); len(problems) > 0 {
+		if _, problems := exercise.ParseDay(date, files, cfg); len(problems) > 0 {
 			printProblems(out, date, problems)
 			failed = errReported
 			continue

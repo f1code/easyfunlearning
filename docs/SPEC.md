@@ -7,7 +7,7 @@ Items marked **[assumption]** were proposed during design and not explicitly con
 
 ## 1. Purpose
 
-On holidays, a parent sets a small amount of learning work for the day. The kid's computer reminds them at three fixed check-ins. The kid answers in Markdown on a local website. In the evening the parent reviews what was submitted.
+On holidays, a parent sets a small amount of learning work for the day. The kid's computer reminds them at each check-in, three a day by default. The kid answers in Markdown on a local website. In the evening the parent reviews what was submitted.
 
 **The app reminds; the parent enforces.** The kid has root on their computer and could stop the reminder. That is accepted. The app must therefore be honest about what happened, not hard to bypass.
 
@@ -37,7 +37,7 @@ The server is the only place that holds state shared between the parts. Authorin
 1. In the morning (or earlier), the parent describes the day's work to Claude Code in rough terms.
 2. Claude Code splits it across the check-ins, writes the questions and shows the plan.
 3. The parent approves it, and Claude Code publishes it.
-4. At 10:00, 13:00 and 16:00 the popup appears for that check-in's work, if it isn't submitted yet.
+4. At each check-in, by default 10:00, 13:00 and 16:00, the popup appears for its work, if it isn't submitted yet.
 5. The kid writes the answer in Obsidian, pastes it into the website and submits.
 6. In the evening the parent opens the admin page, reviews the day, comments on answers and downloads submissions if wanted.
 7. The popup and the kid's pages show each comment. "Take another look" asks for a new answer; "Nice work" asks for nothing.
@@ -51,13 +51,13 @@ All times use the server's clock and the configured timezone. The kid's clock is
 | Setting | Variable | Default | |
 |---|---|---|---|
 | `timezone` | `EFL_TIMEZONE` | `Europe/Brussels` | |
-| `checkins` | `EFL_CHECKINS` | `10:00,13:00,16:00` | |
+| `checkins` | `EFL_CHECKINS` | `10:00,13:00,16:00` | Default times for planning a day; each exercise sets its own |
 | `late_after_minutes` | `EFL_LATE_AFTER_MINUTES` | 60 | |
 | `missing_after` | `EFL_MISSING_AFTER` | `19:00` | |
 | `snooze_minutes` | `EFL_SNOOZE_MINUTES` | 5 | |
 | `working_minutes` | `EFL_WORKING_MINUTES` | 30 | Quiet time after Start |
 
-Settings are environment variables on the Dokku app, with these defaults. The reminder app reads them from the API, under the names in the first column. The server refuses to start on a value it can't read, or if any check-in + `late_after_minutes` falls after `missing_after`.
+Settings are environment variables on the Dokku app, with these defaults. The reminder app reads them from the API, under the names in the first column. The server refuses to start on a value it can't read, or if any default check-in + `late_after_minutes` falls after `missing_after`.
 
 ### Status of an exercise
 
@@ -128,7 +128,7 @@ Rewrite each sentence in the passé composé.
 | `id` | yes | Lowercase letters, digits and hyphens; unique; the file is named `<id>.md` |
 | `title` | yes | |
 | `subject` | yes | |
-| `checkin` | yes | One of the configured check-ins |
+| `checkin` | yes | Any HH:MM where check-in + `late_after_minutes` is no later than `missing_after` |
 | `minutes` | yes | Whole number, 1 or more; estimated time |
 | `parent_notes` | no | Answers and things to look for |
 
@@ -151,12 +151,12 @@ Run `go run ./cmd/efl <command>` from the repo root.
 
 | Command | Does |
 |---|---|
-| `efl check [DATE]` | Validates files without publishing; reads the configured check-ins from the server |
+| `efl check [DATE]` | Validates files without publishing; reads the default check-ins and late rules from the server |
 | `efl publish DATE` | Creates or updates that day's exercises |
 | `efl remove ID` | Removes an exercise that has no submissions |
 | `efl pull [--since DATE]` | Downloads submissions to `submissions/` |
 
-- `check` without DATE validates today's folder and every later one, by the server's date. Its first line always shows server time, timezone, check-ins, late-after and missing-after. It misses problems that need stored data; `publish` reports those.
+- `check` without DATE validates today's folder and every later one, by the server's date. Its first line always shows server time, timezone, default check-ins, late-after and missing-after. It misses problems that need stored data; `publish` reports those.
 - `publish` never deletes. If the server has exercises for that day that are missing locally, it lists them.
 - An exercise that has been submitted can't be changed or removed.
 - `remove` leaves the local file and names it: the next `publish` of that day would create the exercise again.
@@ -171,7 +171,7 @@ Run `go run ./cmd/efl <command>` from the repo root.
 
 The repo's `CLAUDE.md` tells Claude Code how to plan a day:
 
-1. Split the work into the check-ins with similar lengths, about 15 minutes each unless told otherwise. Put harder work earlier.
+1. Split the work into the default check-ins, or the times the parent names, with similar lengths, about 15 minutes each unless told otherwise. Put harder work earlier.
 2. Write actual questions where the parent only gave a topic.
 3. Put answers in `parent_notes`, and check them.
 4. Show a table of check-in, work and minutes, and **wait for approval before publishing**.
@@ -473,7 +473,8 @@ Later, if wanted: streaks, more kids, sending answers straight from Obsidian, ca
 - A comment's mark appears, and a new answer clears it; commented work from earlier days returns and goes as section 4 says; other earlier work stays unknown
 - A comment on an answer the kid has replaced meanwhile is refused, with its text kept
 - `a<b>c` in an answer renders with all five characters
-- The server refuses settings where a check-in's late time falls after `missing_after`
+- The server refuses settings where a default check-in's late time falls after `missing_after`, and exercises whose check-in does the same
+- An exercise may use a check-in outside the defaults
 - Popup logic, with a fake clock: snooze, start, early submission, late login, two unfinished check-ins, several exercises due at once, server unreachable, both kinds of comment with and without due work
 
 **By hand, on the server**
