@@ -71,14 +71,21 @@ func TestSubmissionPage(t *testing.T) {
 	}
 }
 
-func TestPagesLoadMathScripts(t *testing.T) {
+func TestPagesLoadScripts(t *testing.T) {
 	const assets = `<link rel="stylesheet" href="/static/katex/katex.min.css">
 <script defer src="/static/katex/katex.min.js"></script>
 <script defer src="/static/math.js"></script>`
 	s := newSite(t, today+" 10:00")
 	s.wantCode(s.publish(today, file("a", "10:00")), 200)
-	s.wantContains(s.get("/e/a"), assets+"\n<script defer src=\"/static/app.js\"></script>")
-	s.wantContains(s.admin("/admin/e/a"), assets)
+	const preview = `<script defer src="/static/preview.js"></script>`
+	s.wantContains(s.get("/e/a"), assets+"\n<script defer src=\"/static/app.js\"></script>\n"+preview)
+	got := s.admin("/admin/e/a")
+	s.wantContains(got, assets)
+	if strings.Contains(got, preview) {
+		t.Error("the preview script loads without a comment form")
+	}
+	s.submit("a", "one")
+	s.wantContains(s.admin("/admin/e/a"), assets+"\n"+preview, `id="toggle"`, `id="preview"`)
 }
 
 func TestSubmissionPageEscapes(t *testing.T) {

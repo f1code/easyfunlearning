@@ -202,7 +202,7 @@ Markdown rendering supports what Obsidian users commonly paste: tables, task lis
 - Under the table, for today and past days: when the reminder app was first and last seen that day, midnight to midnight, and each gap longer than 10 minutes between two contacts. Today also counts the time since the last contact; a past day says nothing about the time after it. Word it neutrally: "closed, or the computer was off".
 - First reminder, snoozes and the lines about the reminder app carry the label "reported by the kid's computer" (section 1).
 - **Submission** (`/admin/e/<id>`, any date): status in the parent's wording, the latest answer rendered and as raw Markdown, `parent_notes`, the question, and earlier versions, newest first. Without a submission: "Not submitted."
-  - Under the latest answer, a form for the comment (section 4), Markdown and math as in answers: `Nice work`, `Take another look`, and `Remove` if a comment exists. It then returns to the exercise's day. A sent comment shows above the box with its kind and time, rendered as the kid sees it; the form has no preview.
+  - Under the latest answer, a form for the comment (section 4), Markdown and math as in answers: `Nice work`, `Take another look`, and `Remove` if a comment exists. It then returns to the exercise's day. A sent comment shows above the box with its kind and time, rendered as the kid sees it. The box has the same preview as the kid's.
   - `POST /admin/e/<id>/comment` takes `version`, `kind` (`nice`, `again` or `remove`) and `text`. A blank `again` answers 422. If the kid submitted a newer answer meanwhile, it changes nothing and answers 409 with that answer, a notice and the typed text.
 - **Download**: files and zip layout as `efl pull` writes them (section 6), so without `parent_notes`.
   - `/admin/e/<id>/download`: the latest version as `<id>.md`; 404 without a submission
@@ -226,7 +226,7 @@ Store times as Unix seconds, UTC, and convert them for display.
 |---|---|---|
 | `GET /api/today` | open | Settings, server time, today's exercises with status and question, and comments; records "last seen" |
 | `POST /api/events` | open | `reminded`, `snoozed`, `started`, for a list of today's exercises |
-| `POST /preview` | open | Renders Markdown for the answer preview |
+| `POST /preview` | open | Renders Markdown for the answer and comment previews |
 | `POST /api/publish` | token | Create or update a day |
 | `DELETE /api/exercises/<id>` | token | Remove an exercise without submissions |
 | `GET /api/submissions.zip` | token | Download submissions, all or `?since=DATE`, laid out as `efl pull` writes them (section 6) |

@@ -1,7 +1,8 @@
 {{define "title"}}{{.Title}}{{end}}
 {{define "head"}}<link rel="stylesheet" href="/static/katex/katex.min.css">
 <script defer src="/static/katex/katex.min.js"></script>
-<script defer src="/static/math.js"></script>{{end}}
+<script defer src="/static/math.js"></script>
+{{if .Versions}}<script defer src="/static/preview.js"></script>{{end}}{{end}}
 {{/* The parser drops the first newline in a pre. */ -}}
 {{define "raw"}}<details>
 <summary>Raw Markdown</summary>
@@ -31,11 +32,15 @@
 <input type="hidden" name="version" value="{{.Number}}">
 {{with .Comment}}<p class="muted">Sent as "{{label .Kind}}" at {{clock .SentAt $.Due}}</p>
 {{if .Text}}<div class="comment {{.Kind}}"><div class="markdown">{{markdown .Text}}</div></div>{{end}}{{end}}
+<div class="bar">
 <label for="comment">Your comment</label>
+<button type="button" id="toggle">Preview</button>
+</div>
 {{if $.Problem}}<p id="problem" class="notice problem" role="alert">{{$.Problem}}</p>{{end}}
 {{/* The parser drops the first newline in a textarea. autocomplete: Firefox else restores old text on reload. */ -}}
 <textarea id="comment" name="text" autocomplete="off"{{if $.Blank}} aria-invalid="true"{{end}}{{if $.Problem}} aria-describedby="problem" autofocus{{end}}>
 {{$.CommentText}}</textarea>
+<div id="preview" class="markdown" hidden></div>
 <div class="actions">
 <button class="button" name="kind" value="nice">{{label "nice"}}</button>
 <button class="button" name="kind" value="again">{{label "again"}}</button>

@@ -13,8 +13,6 @@ copy.addEventListener('click', async () => {
 });
 
 const answer = document.getElementById('answer');
-const preview = document.getElementById('preview');
-const toggle = document.getElementById('toggle');
 
 // The page holds the latest stored answer, so an equal draft has reached the server.
 const draftKey = answer.form.dataset.draft;
@@ -25,30 +23,3 @@ if (draft === answer.defaultValue) {
   answer.value = draft;
 }
 answer.addEventListener('input', () => localStorage.setItem(draftKey, answer.value));
-
-// A flag, since disabling the button could drop its keyboard focus.
-let loading = false;
-toggle.addEventListener('click', async () => {
-  if (loading) return;
-  if (answer.hidden) {
-    preview.hidden = true;
-    answer.hidden = false;
-    toggle.textContent = 'Preview';
-    return;
-  }
-  loading = true;
-  try {
-    const res = await fetch('/preview', {
-      method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: answer.value,
-    });
-    if (!res.ok) throw new Error(res.status);
-    preview.innerHTML = await res.text();
-    typeset(preview);
-  } catch {
-    preview.textContent = 'The preview failed. Your text is safe: press Edit.';
-  }
-  loading = false;
-  answer.hidden = true;
-  preview.hidden = false;
-  toggle.textContent = 'Edit';
-});

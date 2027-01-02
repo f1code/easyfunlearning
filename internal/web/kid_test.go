@@ -232,7 +232,7 @@ func TestLocalFilesOnly(t *testing.T) {
 		}
 	}
 	for _, path := range []string{
-		"/static/app.js", "/static/math.js", "/static/katex/katex.min.js", "/static/katex/katex.min.css",
+		"/static/app.js", "/static/preview.js", "/static/math.js", "/static/katex/katex.min.js", "/static/katex/katex.min.css",
 		"/static/katex/fonts/KaTeX_Main-Regular.woff2", "/static/fonts/schibsted-grotesk-latin-wght-normal.woff2",
 	} {
 		s.wantCode(s.do("GET", path, ""), 200)
