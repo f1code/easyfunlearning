@@ -445,9 +445,10 @@ easyfunlearning/
   exercises/           YYYY-MM-DD/<id>.md
   submissions/         downloaded, ignored by git
   reminder/            KDE app in Python, installer, systemd user unit, tests; files.go embeds the zip's files
+  browser/             tests of the pages' JavaScript, in Python
 ```
 
-Go tests sit next to the code they test.
+Go tests sit next to the code they test. The browser tests have their own folder: they start the built server and drive the installed Chrome through Playwright. Without Chrome they fail.
 
 ## 10. Build order
 

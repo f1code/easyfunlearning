@@ -1,1 +1,1 @@
-pre-merge = "go vet ./... && go test ./... && QT_QPA_PLATFORM=offscreen uv run --no-project --python 3.14 --with pyside6 python -m unittest discover -s reminder"
+pre-merge = "go vet ./... && go test ./... && QT_QPA_PLATFORM=offscreen uv run --no-project --python 3.14 --with pyside6 python -m unittest discover -s reminder && uv run --no-project --python 3.14 --with playwright python -m unittest discover -s browser"
