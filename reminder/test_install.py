@@ -3,6 +3,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import tomllib
 import unittest
 from pathlib import Path
@@ -151,12 +152,11 @@ class InstallTest(unittest.TestCase):
         with subprocess.Popen(
                 [sys.executable, "-S", self.source / "install.py"], text=True, env=self.env(),
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
-            self.addCleanup(process.kill)
-            output = ""
-            while not output.endswith("1-2: "):
-                char = process.stdout.read(1)
-                self.assertTrue(char, output)
-                output += char
+            timer = threading.Timer(10, process.kill)
+            self.addCleanup(timer.cancel)
+            timer.start()
+            # input() flushes the monitor list, so Ctrl+C lands in the prompt.
+            self.assertIn("  2. HDMI-A-1: 2560x1440 at 1920,0\n", process.stdout)
             process.send_signal(signal.SIGINT)
             self.assertEqual(process.wait(10), 1)
             self.assertEqual(process.stderr.read(), "\nNo monitor chosen. Pass --screen NAME\n")

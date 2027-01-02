@@ -34,6 +34,9 @@ extract it, and repeat steps 2 to 4. The installer keeps the monitor.
 
 CHANGE THE MONITOR
 
+If you deleted this folder, download the zip again from the Today page and
+extract it. Open a terminal in the folder and run:
+
      python reminder.py --list-screens
      python install.py --screen HDMI-A-1
 
