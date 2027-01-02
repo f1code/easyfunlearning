@@ -281,6 +281,7 @@ Same pattern as the budget app on the same server: Dokku, a name that resolves t
 - **Port 80 belongs to Home Assistant.** No Dokku app maps it, and `http://` doesn't redirect. Always use `https://`.
 - **Storage:** the database lives at `/data`, mounted from Dokku storage; a container's own disk is lost at each deploy. The image has no `/data`, so the server refuses to start without the mount. The container runs as uid 32767, the owner `storage:create --chown herokuish` gives the folder. Check the owner after creating it.
 - **Deploy:** `git push dokku main`, built from the `Dockerfile` in the repo root. The deploying computer's public key must be on the `dokku` user.
+- **Logs:** journald keeps them across deploys; Dokku's default loses them with the container. Read: `ssh <server> journalctl -t easyfunlearning --since today`. The user needs the `adm` group or `sudo`.
 - **Backup:** `/var/lib/dokku/data/storage/easyfunlearning-data` on the server: `sudo tar czf ~/easyfunlearning-backup-$(date +%F).tgz -C /var/lib/dokku/data/storage easyfunlearning-data`. `efl pull` also copies submissions to the Mac.
 
 One-time setup, with `sudo` on the server or as `ssh dokku@<server> …` (`ssh-keys:add` needs `sudo`):
@@ -292,6 +293,8 @@ dokku storage:create easyfunlearning-data --chown herokuish
 dokku storage:mount easyfunlearning easyfunlearning-data --container-dir /data
 dokku domains:set easyfunlearning easyfunlearning.f1code.com
 dokku config:set --no-restart easyfunlearning EFL_API_TOKEN=<token> EFL_ADMIN_HASH=<hash> EFL_SESSION_KEY=<key>
+dokku docker-options:add easyfunlearning deploy "--log-driver=journald"
+dokku docker-options:add easyfunlearning deploy "--log-opt tag=easyfunlearning"
 dokku git:set easyfunlearning deploy-branch main
 dokku ports:set easyfunlearning http:8080:5000      # temporary, until the certificate exists
 
