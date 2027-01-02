@@ -139,6 +139,8 @@ func TestCommentOnEarlierWork(t *testing.T) {
 
 	s.at(tomorrow + " 00:00")
 	s.wantRows(againRow)
+	s.wantRowsAt("/?date="+yesterday, againRow, niceRow,
+		"Done T: plain French, submitted at 09:00 on 28 December See my answer")
 	s.wantCode(s.answer("again", "y"), 303)
 	s.wantText("/e/again", "Done, submitted at 00:00")
 	s.wantRows("Done T: again French, submitted at 00:00 See my answer")
