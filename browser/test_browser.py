@@ -109,7 +109,7 @@ class BrowserTest(unittest.TestCase):
         self.page.on("response", lambda r: r.status >= 400 and self.errors.append(f"{r.status} {r.url}"))
 
     def tearDown(self):
-        self.assertEqual(self.errors, [], "uncaught JavaScript errors or failed requests")
+        self.assertEqual(self.errors, [], "uncaught JavaScript errors or HTTP errors")
 
     def visit(self, path):
         response = self.page.goto(base + path)
@@ -199,10 +199,15 @@ class BrowserTest(unittest.TestCase):
 
     def test_every_page_loads_without_errors(self):
         post_answer("answered")
-        for path in ["/", f"/e/{today}-answered", f"/e/{today}-unanswered"]:
-            self.visit(path)
-            expect(self.page.locator("body")).to_contain_text("Title of")
         self.log_in()
-        for path in [f"/admin?date={today}", f"/admin/e/{today}-answered", f"/admin/e/{today}-unanswered"]:
-            self.visit(path)
-            expect(self.page.locator("body")).to_contain_text("Title of")
+        for path in [
+            "/",
+            f"/e/{today}-answered",
+            f"/e/{today}-unanswered",
+            f"/admin?date={today}",
+            f"/admin/e/{today}-answered",
+            f"/admin/e/{today}-unanswered",
+        ]:
+            with self.subTest(path=path):
+                self.visit(path)
+                expect(self.page.locator("body")).to_contain_text("Title of")
